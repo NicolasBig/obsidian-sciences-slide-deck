@@ -20,6 +20,7 @@ Fork de [johannes-kaindl/slide-deck](https://github.com/johannes-kaindl/slide-de
   - Dans l'export HTML, la page est copiée dans `media/`, ainsi que son dossier `<nom>_files/` s'il existe (R, `selfcontained = FALSE`). Elle s'ouvre dans un cadre isolé (`sandbox="allow-scripts allow-downloads"`), posé exactement sur l'image à l'affichage de la diapo.
   - Pour une présentation sans connexion, enregistrer la figure en mode autonome : R `htmlwidgets::saveWidget(fig, "figure.html", selfcontained = TRUE)`, Python `fig.write_html("figure.html", include_plotlyjs=True)`.
   - L'état réglé dans la note (position d'un curseur…) n'est pas repris : l'export part de l'état initial de la figure.
+- **Aperçu en grille** : les diapos sont des vignettes numérotées qui se rangent sur autant de colonnes que le panneau en contient (au moins 240 px chacune, `TILE_MIN` dans `preview-view.ts`). Elles grandissent quand on élargit le panneau, jusqu'à ce qu'une colonne de plus tienne. Les avertissements sont repliés sur une ligne qui les compte par gravité ; dépliés, ils défilent dans 30 % de la hauteur au plus.
 - **Identifiant du plugin** : `slide-deck-html`, pour qu'une mise à jour de Slide Deck ne l'écrase pas. Il ne peut pas être actif en même temps que Slide Deck, car les deux déclarent les mêmes vues.
 
 ## Fichiers modifiés
@@ -29,7 +30,7 @@ Fork de [johannes-kaindl/slide-deck](https://github.com/johannes-kaindl/slide-de
 - `src/vendor/deck-core/dom/render-dom.ts` et `src/vendor/deck-core/pure/presets/structure.css.ts` : `img.sd-embed` devient `:is(img,video).sd-embed`, pour que les vidéos occupent la zone média comme les images.
 - `src/adapter.ts` : les vidéos ne sont jamais converties en data URL. On lit leurs dimensions, l'option `videoUrl` sert à l'export, et la liste `videos` est renvoyée.
 - `src/export.ts` : `exportHtml`, `presentationHtml`, `presentationCss`, `presentationScript`, `HTML_EXPORT_CSP`.
-- `src/main.ts`, `src/preview-view.ts`, `src/i18n.ts` : commande, bouton, textes en anglais et en allemand.
+- `src/main.ts`, `src/preview-view.ts`, `src/i18n.ts` : commande, bouton, textes en anglais et en allemand ; `preview-view.ts` calcule aussi la grille de vignettes (`fitToWidth`) et replie les avertissements. `src/vendor/deck-core/dom/chrome-css.ts` (`PREVIEW_CHROME_CSS`) : vignettes, numéros. `styles.css` : avertissements repliés, `scrollbar-gutter`.
 - `src/molecule.ts` (nouveau) : bibliothèque, image de la molécule, encadré de secours. `md2html.ts` : `moleculeFormat`, `moleculeOptions`, `moleculeTag`. `adapter.ts` : lecture des structures et des images. `export.ts` : `liveRuntime` (molécules et figures HTML), structures intégrées, copie des figures et de leurs dossiers `_files`. `main.ts` : chargement de `3Dmol-min.js`.
 - `tests/video-embed.test.ts` (nouveau) ; `tests/host-fonts.test.ts` attend un quatrième appel à `buildIsolatedDeck`.
 

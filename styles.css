@@ -136,6 +136,14 @@ button.okit-hub-more.is-hidden { display: none; }
   flex: none;
   padding: 8px 8px 0;
 }
+/* Slide Deck HTML: folded by default; opened, capped so the slides stay in view. */
+.sd-warn-box { font-size: 0.85em; }
+.sd-warn-box > summary {
+  cursor: pointer; padding: 4px 10px; border-radius: 4px; color: var(--text-muted);
+  background: var(--background-secondary); border-left: 4px solid var(--text-faint);
+}
+.sd-warn-box.sd-warn-box-error > summary { border-left-color: var(--text-error, #e5534b); color: var(--text-normal); }
+.sd-warn-box[open] { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow: auto; }
 
 .sd-warn {
   font-size: 0.85em;
@@ -173,6 +181,8 @@ button.okit-hub-more.is-hidden { display: none; }
   overflow: auto;
   padding: 16px;
   box-sizing: border-box;
+  /* the scrollbar must not change the width the tile grid is computed from (no resize loop) */
+  scrollbar-gutter: stable;
 }
 
 /* The deck renders inside an isolated iframe so the Obsidian theme can't leak in. */

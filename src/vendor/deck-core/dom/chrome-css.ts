@@ -7,24 +7,31 @@
  *  serialized slidesHtml; without these rules (i.e. in export) they render nothing. */
 export const PREVIEW_CHROME_CSS = `
 body { margin: 0; }
+/* Slide Deck HTML: the slides are tiles that wrap into as many columns as the pane holds. The pane
+   sets the iframe width, the gap and the label size (in slide pixels) for its current zoom. */
 .sd-deck-inner {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 24px;
-  width: max-content;
+  gap: var(--sdx-gap, 48px);
+  width: 100%;
+}
+.sdx-tile { position: relative; flex: none; }
+.sdx-tile::before {
+  content: attr(data-n); position: absolute; z-index: 10; left: 0; top: 0;
+  font: 600 var(--sdx-label, 40px)/1.4 system-ui, sans-serif; padding: 0 .5em;
+  color: #fff; background: rgba(0, 0, 0, .55); border-radius: 0 0 .4em 0; pointer-events: none;
 }
 .sd-deck-inner .sd-slide {
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
-  border: 1px solid #ddd;
-  border-radius: 8px;
+  box-shadow: 0 6px 32px rgba(0, 0, 0, 0.22);
+  outline: var(--sdx-hair, 4px) solid #d6d6d6;
   flex: none;
 }
 .sd-deck-inner .sd-slide-warn {
-  box-shadow: inset 12px 0 0 0 #e5534b, 0 2px 12px rgba(0, 0, 0, 0.18);
+  box-shadow: inset 24px 0 0 0 #e5534b, 0 6px 32px rgba(0, 0, 0, 0.22);
 }
 .sd-deck-inner .sd-slide-warn-soft {
-  box-shadow: inset 12px 0 0 0 #c98a00, 0 2px 12px rgba(0, 0, 0, 0.18);
+  box-shadow: inset 24px 0 0 0 #c98a00, 0 6px 32px rgba(0, 0, 0, 0.22);
 }
 `;
 

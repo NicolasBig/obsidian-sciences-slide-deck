@@ -169,19 +169,27 @@ export class PreviewPanel implements HubPanel<HubTabId> {
     this.warnEl.empty();
     this.disposeFrame();
     const { slidesHtml, css, warnings } = await buildIsolatedDeck(activeDoc(), deck, this.resolveEmbedFn, this.plugin.themeStore.getMap(), withHostFonts(activeDoc(), this.plugin.settings.customCss));
-    const bodyHtml = `<div class="sd-deck-inner">${slidesHtml.join("")}</div>`;
+    // Each slide in a numbered tile, so a warning's #N is easy to find in the grid.
+    const bodyHtml = `<div class="sd-deck-inner">${slidesHtml.map((h, i) => `<div class="sdx-tile" data-n="${i + 1}">${h}</div>`).join("")}</div>`;
     this.previewFrame = await createIsolatedDeckIframe(this.deckHost.ownerDocument, { css, extraCss: PREVIEW_CHROME_CSS, bodyHtml, width: this.geoWidth, mount: this.deckHost });
     this.previewFrame.iframe.addClass("sd-deck-iframe");
-    const ch = this.previewFrame.contentDoc.documentElement.scrollHeight;
-    this.previewFrame.iframe.style.setProperty("height", `${ch}px`);
     this.fitToWidth();
     this.previewFrame.reveal();
+    // Warnings fold into one line (counts per severity) so they never push the slides out of view;
+    // opened, the list scrolls inside a capped height.
+    const box = warnings.length > 0 ? this.warnEl.createEl("details", { cls: "sd-warn-box" }) : null;
+    if (box) {
+      const count = (s: string) => warnings.filter((w) => w.severity === s).length;
+      const parts = [["▲", count("error")], ["●", count("warn")], ["ℹ", count("info")]].filter(([, n]) => (n as number) > 0).map(([m, n]) => `${m as string} ${n as number}`);
+      box.createEl("summary", { text: `${parts.join("  ·  ")}  —  ${t("warn.summary", warnings.length)}` });
+      if (count("error") > 0) box.addClass("sd-warn-box-error");
+    }
     for (const w of warnings) {
       // Severity carries a colour, so it needs a second, non-colour channel: the glyphs
       // are three distinct SHAPES (triangle/disc/letter), and the title spells the word.
       // Colour alone would fail WCAG 1.4.1 — the same promise the callouts keep.
       const mark = w.severity === "error" ? "▲" : w.severity === "warn" ? "●" : "ℹ";
-      const row = this.warnEl.createDiv({
+      const row = (box ?? this.warnEl).createDiv({
         cls: `sd-warn sd-warn-${w.kind} sd-warn-sev-${w.severity}`,
         text: `${mark} #${w.slideIndex + 1} — ${w.message}`,
       });
@@ -204,25 +212,42 @@ export class PreviewPanel implements HubPanel<HubTabId> {
 
   private disposeFrame(): void { this.previewFrame?.dispose(); this.previewFrame = undefined; }
 
+  /** Smallest tile width (screen px) before a column is dropped, and the gap between tiles.
+   *  ponytail: fixed values; a setting if someone wants bigger or smaller tiles. */
+  private static readonly TILE_MIN = 240;
+  private static readonly TILE_GAP = 12;
+
+  /** Lay the slides out as a grid of tiles: as many columns as the pane holds at TILE_MIN or more,
+   *  each tile as wide as the columns allow. Widening the pane grows the tiles until one more fits. */
   private fitToWidth(): void {
     const frame = this.previewFrame?.iframe;
-    if (!frame) return;
-    const avail = this.deckEl.clientWidth - 16;
+    const doc = this.previewFrame?.contentDoc;
+    if (!frame || !doc) return;
+    const cs = this.deckEl.ownerDocument.defaultView?.getComputedStyle(this.deckEl);
+    const pad = cs ? parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) : 32;
+    const avail = this.deckEl.clientWidth - pad;
     if (avail <= 0) return;
-    const factor = Math.min(1, avail / this.geoWidth);
+    const g = PreviewPanel.TILE_GAP;
+    const cols = Math.max(1, Math.floor((avail + g) / (PreviewPanel.TILE_MIN + g)));
+    const factor = Math.min(1, (avail - (cols - 1) * g) / cols / this.geoWidth);
+    const gapSlide = g / factor;
+    const innerW = Math.ceil(cols * this.geoWidth + (cols - 1) * gapSlide);
+    const root = doc.documentElement;
+    root.style.setProperty("--sdx-gap", `${gapSlide}px`);
+    root.style.setProperty("--sdx-label", `${11 / factor}px`);
+    root.style.setProperty("--sdx-hair", `${1 / factor}px`);
+    frame.style.setProperty("width", `${innerW}px`);
+    const h = root.scrollHeight;
+    frame.style.setProperty("height", `${h}px`);
     if (Platform.isDesktopApp) {
       // Chromium honours `zoom` and reflows, so the scrollbar stays correct.
       frame.style.setProperty("zoom", String(factor));
       return;
     }
-    // iOS/iPadOS WebView ignores `zoom` on the iframe element → the 1280px deck
-    // overflows the pane. Use transform:scale and size the host to the scaled box
-    // so the parent lays out + scrolls correctly.
-    const h = frame.contentDocument?.documentElement.scrollHeight ?? 0;
-    // transform-origin is static (.sd-deck-iframe in styles.css); overflow:hidden is the
-    // .sd-deck-host-scaled modifier. Only the per-render scale + box size are inline.
+    // iOS/iPadOS WebView ignores `zoom` on the iframe element → the deck overflows the pane.
+    // Use transform:scale and size the host to the scaled box so the parent lays out + scrolls.
     frame.style.setProperty("transform", `scale(${factor})`);
-    this.deckHost.style.setProperty("width", `${this.geoWidth * factor}px`);
+    this.deckHost.style.setProperty("width", `${innerW * factor}px`);
     this.deckHost.style.setProperty("height", `${h * factor}px`);
     this.deckHost.classList.add("sd-deck-host-scaled");
   }
