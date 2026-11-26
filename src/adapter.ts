@@ -2,7 +2,7 @@ import { type App, TFile } from "obsidian";
 import { parseDeck, type DeckDirectives, type SlideDeck } from "./vendor/deck-core/pure/slide-model";
 import { resolveTheme, type ThemeRegistry } from "./vendor/deck-core/pure/presets";
 import { binaryToDataUrl, mimeForExtension } from "./vendor/kit/data-url";
-import { isVideoPath, moleculeFormat, moleculeOptions } from "./vendor/deck-core/pure/render/md2html";
+import { isHtmlFigurePath, isVideoPath, moleculeFormat, moleculeOptions } from "./vendor/deck-core/pure/render/md2html";
 import { moleculePlaceholder, moleculeSnapshot } from "./molecule";
 
 /** The modifier names a theme declares for itself (`/* sd-modifiers: … *\/`), for handing to
@@ -31,6 +31,7 @@ export interface LoadedDeck {
   frontmatterTheme?: string; // the note's OWN theme: key (undefined if it has none) — drives the preview source label
   videos: TFile[]; // video files the deck embeds (Slide Deck HTML: the HTML export copies them next to the page)
   molecules: { key: string; format: string; text: string }[]; // structures the deck embeds (the HTML export inlines them)
+  htmlFigures: TFile[]; // interactive HTML figures the deck embeds (the HTML export copies them next to the page)
 }
 
 /** Intrinsic size of a video, read from its metadata in Obsidian's own window. Null if it cannot
@@ -52,7 +53,7 @@ function probeVideoSize(url: string, timeoutMs = 4000): Promise<{ w: number; h: 
 /** Load a specific Markdown file as a deck. Returns null for a missing or non-Markdown file. */
 export async function loadDeck(
   app: App, file: TFile | null, defaults?: Partial<DeckDirectives>,
-  opts?: { registry?: ThemeRegistry; themeKey?: string; videoUrl?: (file: TFile) => string },
+  opts?: { registry?: ThemeRegistry; themeKey?: string; videoUrl?: (file: TFile) => string; htmlUrl?: (file: TFile) => string },
 ): Promise<LoadedDeck | null> {
   if (!file || file.extension !== "md") return null; // only Markdown notes become decks (skip PDFs etc.)
   const source = await app.vault.read(file);
@@ -75,6 +76,7 @@ export async function loadDeck(
   for (const s of deck.slides) for (const m of s.markdown.matchAll(/!\[\[([^\]]+?)\]\]/g)) { const p = embedPath(m[1]); refs.add(p); if (!fullRef.has(p)) fullRef.set(p, m[1]); }
   const videos: TFile[] = [];
   const molecules: LoadedDeck["molecules"] = [];
+  const htmlFigures: TFile[] = [];
   for (const ref of refs) {
     const dest = app.metadataCache.getFirstLinkpathDest(ref, file.path);
     // Videos are never inlined as data URLs (a microscopy film can be hundreds of MB): the preview
@@ -100,13 +102,28 @@ export async function loadDeck(
       } catch { /* unreadable -> missing-embed warning later */ }
       continue;
     }
+    // Interactive HTML figures: the picture is a same-named image next to the figure (figure.png for
+    // figure.html), else a labelled frame; the HTML export lays the live page over it.
+    if (dest instanceof TFile && isHtmlFigurePath(dest.path)) {
+      const { label } = moleculeOptions(fullRef.get(ref) ?? ref);
+      let picture: string | null = null;
+      const stem = dest.path.slice(0, dest.path.length - dest.extension.length - 1);
+      for (const ext of ["png", "jpg", "jpeg", "webp", "svg"]) {
+        const twin = app.vault.getAbstractFileByPath(`${stem}.${ext}`);
+        if (twin instanceof TFile) { try { picture = binaryToDataUrl(await app.vault.readBinary(twin), ext); } catch { /* keep looking */ } if (picture) break; }
+      }
+      const url = opts?.htmlUrl ? opts.htmlUrl(dest) : "";
+      cache.set(ref, `${picture ?? moleculePlaceholder(label ?? dest.basename, "figure interactive (export HTML)")}#sdhtml=${encodeURIComponent(url)}`);
+      if (!htmlFigures.includes(dest)) htmlFigures.push(dest);
+      continue;
+    }
     if (dest instanceof TFile && mimeForExtension(dest.extension) !== null) {
       try { cache.set(ref, binaryToDataUrl(await app.vault.readBinary(dest), dest.extension)); } catch { /* missing -> warning later */ }
     }
   }
   const fmTheme = app.metadataCache.getFileCache(file)?.frontmatter?.theme as unknown;
   const frontmatterTheme = typeof fmTheme === "string" ? fmTheme : undefined;
-  return { deck, resolveEmbed: (ref) => cache.get(ref) ?? null, frontmatterTheme, videos, molecules };
+  return { deck, resolveEmbed: (ref) => cache.get(ref) ?? null, frontmatterTheme, videos, molecules, htmlFigures };
 }
 
 /** Convenience: load the currently active note as a deck. */

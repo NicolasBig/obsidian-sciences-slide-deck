@@ -160,7 +160,7 @@ export async function exportImages(app: App, doc: Document, win: Window, file: T
 
 /** Policy of the exported page. Unlike the PDF file it must run the small navigation script below
  *  and load the copied videos (`media/…`, relative to the page, also when opened from disk). */
-export const HTML_EXPORT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https: file: 'self'; media-src file: data: blob: https: 'self'; worker-src blob:; font-src data: 'self'; base-uri 'none'; form-action 'none'";
+export const HTML_EXPORT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https: file: 'self'; media-src file: data: blob: https: 'self'; frame-src file: 'self'; worker-src blob:; font-src data: 'self'; base-uri 'none'; form-action 'none'";
 
 /** One slide on screen, scaled to the window; the slides themselves keep their exported layout. */
 export function presentationCss(w: number, h: number): string {
@@ -202,20 +202,26 @@ var start=parseInt((location.hash||'').slice(1),10);i=0;S[0].classList.add('sdx-
 })();`;
 }
 
-/** Live molecules: when a slide is shown, every snapshot <img data-mol> on it gets a 3Dmol.js viewer laid
- *  exactly over it (same box, transparent background), built once. The snapshot stays underneath, so a
- *  browser without WebGL still shows the picture. Structures come from the #sdx-mols JSON block. */
-export function moleculeRuntime(): string {
+/** Live figures: when a slide is shown, every stand-in <img> on it gets its live version laid exactly
+ *  over it (same box), built once — a 3Dmol.js viewer for `data-mol` (structures from the #sdx-mols
+ *  block) and a sandboxed frame for `data-html` (the copied figure page). The picture stays underneath,
+ *  so a browser that cannot run the live version still shows it. */
+export function liveRuntime(): string {
   return `${MOLECULE_STYLE_JS}
 var sdxMols=null;
-function sdxLive(slide){if(!window.$3Dmol)return;
+function sdxOverlay(img,slide){img.setAttribute('data-live','1');var host=img.offsetParent||img.parentNode,d=document.createElement('div');
+ d.className='sdx-live';d.style.cssText='position:absolute;z-index:2;left:'+img.offsetLeft+'px;top:'+img.offsetTop+'px;width:'+img.offsetWidth+'px;height:'+img.offsetHeight+'px;';
+ host.appendChild(d);
+ if(img.classList.contains('sd-cover-media'))slide.classList.add('sdx-mol-cover');
+ return d;}
+function sdxLive(slide){
+ slide.querySelectorAll('img[data-html]:not([data-live])').forEach(function(img){var d=sdxOverlay(img,slide),f=document.createElement('iframe');
+  f.setAttribute('sandbox','allow-scripts allow-downloads');f.setAttribute('title',img.getAttribute('alt')||'');
+  f.style.cssText='width:100%;height:100%;border:0;background:#fff;display:block;';f.src=img.getAttribute('data-html');d.appendChild(f);img.style.visibility='hidden';});
+ if(!window.$3Dmol)return;
  if(!sdxMols){var b=document.getElementById('sdx-mols');sdxMols=b?JSON.parse(b.textContent):{};}
  slide.querySelectorAll('img[data-mol]:not([data-live])').forEach(function(img){var m=sdxMols[img.getAttribute('data-mol')];if(!m)return;
-  img.setAttribute('data-live','1');var host=img.offsetParent||img.parentNode,d=document.createElement('div');
-  d.className='sdx-mol-live';d.style.cssText='position:absolute;z-index:2;left:'+img.offsetLeft+'px;top:'+img.offsetTop+'px;width:'+img.offsetWidth+'px;height:'+img.offsetHeight+'px;';
-  host.appendChild(d);
-  // cover media sits under the text layer: let the empty parts of that layer pass the mouse through
-  if(img.classList.contains('sd-cover-media'))slide.classList.add('sdx-mol-cover');
+  var d=sdxOverlay(img,slide);
   try{var v=$3Dmol.createViewer(d,{backgroundColor:'white',backgroundAlpha:0,antialias:true});v.addModel(m.text,m.format);sdxMolStyle(v,img.getAttribute('data-mol-style')||'cartoon');
    if(img.hasAttribute('data-mol-spin'))v.spin('y',.6);img.style.visibility='hidden';}catch(e){d.remove();}});}`;
 }
@@ -225,6 +231,7 @@ function sdxLive(slide){if(!window.$3Dmol)return;
 export function presentationHtml(opts: { css: string; slidesHtml: string[]; width: number; height: number; title: string; molecules?: { key: string; format: string; text: string }[]; moleculeLib?: string | null }): string {
   const mols = opts.molecules ?? [];
   const live = mols.length > 0 && !!opts.moleculeLib;
+  const anyLive = live || opts.slidesHtml.some((h) => h.includes("data-html="));
   const molData: Record<string, { format: string; text: string }> = {};
   for (const m of mols) molData[m.key] = { format: m.format, text: m.text };
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -234,12 +241,21 @@ export function presentationHtml(opts: { css: string; slidesHtml: string[]; widt
     `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(opts.title)}</title>` +
     `<style>${opts.css}\n${presentationCss(opts.width, opts.height)}</style></head>` +
     `<body><div class="sdx-stage">${opts.slidesHtml.join("")}</div>` +
-    (live ? `<script type="application/json" id="sdx-mols">${scriptSafe(JSON.stringify(molData))}</script><script>${scriptSafe(opts.moleculeLib ?? "")}</script><script>${moleculeRuntime()}</script>` : "") +
+    (live ? `<script type="application/json" id="sdx-mols">${scriptSafe(JSON.stringify(molData))}</script><script>${scriptSafe(opts.moleculeLib ?? "")}</script>` : "") +
+    (anyLive ? `<script>${liveRuntime()}</script>` : "") +
     `<script>${presentationScript(opts.width, opts.height)}</script></body></html>`
   );
 }
 
-/** `<Export folder>/<note>-html/index.html` + `media/` with a copy of every embedded video, then opens
+/** Recursive copy of a vault folder (replacing what is there). */
+async function copyFolder(adapter: App["vault"]["adapter"], from: string, to: string): Promise<void> {
+  await ensureDir(adapter, to);
+  const { files, folders } = await adapter.list(from);
+  for (const f of files) { const d = `${to}/${f.slice(from.length + 1)}`; if (await adapter.exists(d)) await adapter.remove(d); await adapter.copy(f, d); }
+  for (const sub of folders) await copyFolder(adapter, sub, `${to}/${sub.slice(from.length + 1)}`);
+}
+
+/** `<Export folder>/<note>-html/index.html` + `media/` with a copy of every embedded video and HTML figure, then opens
  *  the page in the system browser. Images and GIFs stay inside the page as data URLs. */
 export async function exportHtml(app: App, doc: Document, file: TFile | null, registry: ThemeRegistry, defaults?: Partial<DeckDirectives>, customCss = "", themeOverride?: string, exportFolder = "Slide-Deck-Export"): Promise<void> {
  try {
@@ -254,7 +270,7 @@ export async function exportHtml(app: App, doc: Document, file: TFile | null, re
     used.add(n.toLowerCase()); names.set(f.path, n);
     return n;
   };
-  const loaded = await loadDeck(app, file, defaults, { registry, themeKey: themeOverride, videoUrl: (f) => `media/${encodeURIComponent(mediaName(f))}` });
+  const loaded = await loadDeck(app, file, defaults, { registry, themeKey: themeOverride, videoUrl: (f) => `media/${encodeURIComponent(mediaName(f))}`, htmlUrl: (f) => `media/${encodeURIComponent(mediaName(f))}` });
   if (!loaded || loaded.deck.slides.length === 0) { new Notice(t("notice.noActiveNote")); return; }
   const deck = withTheme(loaded.deck, themeOverride);
   const geo = geometryFor(deck.directives.aspect);
@@ -267,12 +283,16 @@ export async function exportHtml(app: App, doc: Document, file: TFile | null, re
   const root = exportFolder.replace(/\/+$/, "") || "Slide-Deck-Export";
   const folder = `${root}/${base}-html`;
   await ensureDir(adapter, folder);
-  if (loaded.videos.length > 0) {
+  const copies = [...loaded.videos, ...loaded.htmlFigures];
+  if (copies.length > 0) {
     await ensureDir(adapter, `${folder}/media`);
-    for (const v of loaded.videos) {
+    for (const v of copies) {
       const dest = `${folder}/media/${mediaName(v)}`;
       if (await adapter.exists(dest)) await adapter.remove(dest);
       await adapter.copy(v.path, dest);
+      // An R widget saved with selfcontained = FALSE keeps its libraries in `<name>_files/` next to it.
+      const libs = v.path.replace(/\.[^./]+$/, "_files");
+      if (v.extension.startsWith("htm") && await adapter.exists(libs)) await copyFolder(adapter, libs, `${folder}/media/${mediaName(v).replace(/\.[^.]+$/, "_files")}`);
     }
   }
   const path = `${folder}/index.html`;

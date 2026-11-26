@@ -15,6 +15,11 @@ Fork de [johannes-kaindl/slide-deck](https://github.com/johannes-kaindl/slide-de
   - Dans Obsidian (aperçu, PDF, PNG), la molécule est une **image** rendue par 3Dmol.js dans un cadre isolé (`src/molecule.ts`), avec le style choisi et l'orientation de départ. Cette image est mise en cache par version du fichier.
   - Dans l'export HTML, 3Dmol.js et les structures sont intégrés dans la page. À l'affichage de la diapo, un visualiseur interactif (rotation, zoom) se superpose exactement à l'image.
   - 3Dmol.js (BSD-3-Clause, devDependency `3dmol`) est livré à côté de `main.js` sous le nom `3Dmol-min.js`. Sans ce fichier, la molécule s'affiche dans un encadré avec son nom.
+- **Figures HTML interactives** : `![[figure.html]]` (`.html`, `.htm`), générées par R (htmlwidgets, plotly…) ou Python (plotly, bokeh…). Options après `|` : une largeur ; les autres mots forment l'étiquette.
+  - Dans Obsidian (aperçu, PDF, PNG), on affiche **l'image du même nom** placée à côté (`figure.png`, `.jpg`, `.jpeg`, `.webp` ou `.svg`), sinon un encadré avec le nom.
+  - Dans l'export HTML, la page est copiée dans `media/`, ainsi que son dossier `<nom>_files/` s'il existe (R, `selfcontained = FALSE`). Elle s'ouvre dans un cadre isolé (`sandbox="allow-scripts allow-downloads"`), posé exactement sur l'image à l'affichage de la diapo.
+  - Pour une présentation sans connexion, enregistrer la figure en mode autonome : R `htmlwidgets::saveWidget(fig, "figure.html", selfcontained = TRUE)`, Python `fig.write_html("figure.html", include_plotlyjs=True)`.
+  - L'état réglé dans la note (position d'un curseur…) n'est pas repris : l'export part de l'état initial de la figure.
 - **Identifiant du plugin** : `slide-deck-html`, pour qu'une mise à jour de Slide Deck ne l'écrase pas. Il ne peut pas être actif en même temps que Slide Deck, car les deux déclarent les mêmes vues.
 
 ## Fichiers modifiés
@@ -25,7 +30,7 @@ Fork de [johannes-kaindl/slide-deck](https://github.com/johannes-kaindl/slide-de
 - `src/adapter.ts` : les vidéos ne sont jamais converties en data URL. On lit leurs dimensions, l'option `videoUrl` sert à l'export, et la liste `videos` est renvoyée.
 - `src/export.ts` : `exportHtml`, `presentationHtml`, `presentationCss`, `presentationScript`, `HTML_EXPORT_CSP`.
 - `src/main.ts`, `src/preview-view.ts`, `src/i18n.ts` : commande, bouton, textes en anglais et en allemand.
-- `src/molecule.ts` (nouveau) : bibliothèque, image de la molécule, encadré de secours. `md2html.ts` : `moleculeFormat`, `moleculeOptions`, `moleculeTag`. `adapter.ts` : lecture des structures et des images. `export.ts` : `moleculeRuntime` et les structures intégrées à la page. `main.ts` : chargement de `3Dmol-min.js`.
+- `src/molecule.ts` (nouveau) : bibliothèque, image de la molécule, encadré de secours. `md2html.ts` : `moleculeFormat`, `moleculeOptions`, `moleculeTag`. `adapter.ts` : lecture des structures et des images. `export.ts` : `liveRuntime` (molécules et figures HTML), structures intégrées, copie des figures et de leurs dossiers `_files`. `main.ts` : chargement de `3Dmol-min.js`.
 - `tests/video-embed.test.ts` (nouveau) ; `tests/host-fonts.test.ts` attend un quatrième appel à `buildIsolatedDeck`.
 
 ## Compiler et installer

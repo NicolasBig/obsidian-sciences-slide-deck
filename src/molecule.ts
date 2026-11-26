@@ -66,8 +66,8 @@ parent.postMessage({sdxMol:${JSON.stringify(token)},ready:true},'*');</script></
 }
 
 /** Stand-in when no snapshot could be made (library missing, unreadable file): a framed label. */
-export function moleculePlaceholder(label: string): string {
+export function moleculePlaceholder(label: string, subtitle = "structure 3D (export HTML)"): string {
   const esc = label.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect x="4" y="4" width="792" height="592" rx="24" fill="#F4F3F2" stroke="#9A9593" stroke-width="4" stroke-dasharray="16 12"/><text x="400" y="310" font-family="Helvetica, Arial, sans-serif" font-size="44" text-anchor="middle" fill="#4E4B49">${esc}</text><text x="400" y="370" font-family="Helvetica, Arial, sans-serif" font-size="26" text-anchor="middle" fill="#7A7573">structure 3D (export HTML)</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect x="4" y="4" width="792" height="592" rx="24" fill="#F4F3F2" stroke="#9A9593" stroke-width="4" stroke-dasharray="16 12"/><text x="400" y="310" font-family="Helvetica, Arial, sans-serif" font-size="44" text-anchor="middle" fill="#4E4B49">${esc}</text><text x="400" y="370" font-family="Helvetica, Arial, sans-serif" font-size="26" text-anchor="middle" fill="#7A7573">${subtitle}</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }

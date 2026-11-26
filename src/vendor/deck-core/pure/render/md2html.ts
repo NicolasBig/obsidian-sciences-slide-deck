@@ -210,6 +210,23 @@ function moleculeTag(md: MarkdownIt, ref: string, path: string, src: string): st
   return `<img ${attrs.join(" ")}>`;
 }
 
+/** Interactive HTML figures (Slide Deck HTML): `![[figure.html]]` from R (htmlwidgets) or Python (plotly…). */
+export function isHtmlFigurePath(path: string): boolean { return /\.html?$/i.test(path); }
+
+/** Like a molecule: an <img> of the stand-in picture (a same-named .png/.jpg next to the figure, or a
+ *  labelled frame), which the HTML export overlays with the live figure in a sandboxed frame.
+ *  `src` comes as `<picture>#sdhtml=<url-encoded page URL>` (empty URL outside the HTML export). */
+function htmlFigureTag(md: MarkdownIt, ref: string, path: string, src: string): string {
+  const { width, label } = moleculeOptions(ref);
+  const hash = src.indexOf("#sdhtml=");
+  const url = hash >= 0 ? decodeURIComponent(src.slice(hash + 8)) : "";
+  const cleanSrc = hash >= 0 ? src.slice(0, hash) : src;
+  const attrs = [`class="sd-embed sd-htmlfig${width !== null ? " sd-embed-sized" : ""}"`, `alt="${md.utils.escapeHtml(label ?? path)}"`, `src="${md.utils.escapeHtml(cleanSrc)}"`];
+  if (width !== null) attrs.push(`width="${width}"`);
+  if (url) attrs.push(`data-html="${md.utils.escapeHtml(url)}"`);
+  return `<img ${attrs.join(" ")}>`;
+}
+
 const EMBED_RE = /!\[\[([^\]]+?)\]\]/g;
 
 /** Apply `replacer` to every ![[ref]] that is not inside code. Block code comes from
@@ -338,6 +355,7 @@ export function renderMarkdown(input: RenderInput): RenderedSlide {
     const src = input.resolveEmbed(path);
     if (src && isVideoPath(path)) return videoTag(md, ref, src);
     if (src && moleculeFormat(path)) return moleculeTag(md, ref, path, src);
+    if (src && isHtmlFigurePath(path)) return htmlFigureTag(md, ref, path, src);
     if (src) {
       const attrs = size
         ? `class="sd-embed sd-embed-sized" width="${size.width}"${size.height !== null ? ` height="${size.height}"` : ""}`

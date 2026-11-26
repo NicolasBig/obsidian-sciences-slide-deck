@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderMarkdown, isVideoPath, moleculeFormat, moleculeOptions } from "../src/vendor/deck-core/pure/render/md2html";
+import { renderMarkdown, isVideoPath, isHtmlFigurePath, moleculeFormat, moleculeOptions } from "../src/vendor/deck-core/pure/render/md2html";
 import { presentationHtml } from "../src/export";
 
 // Slide Deck HTML: ![[film.mp4]] becomes a <video>, images stay <img>.
@@ -61,5 +61,28 @@ describe("molecule embeds", () => {
     const page = presentationHtml({ ...base, molecules: [{ key: "k", format: "pdb", text: "ATOM </script>" }], moleculeLib: "var $3Dmol={};" });
     expect(page).toContain('<script type="application/json" id="sdx-mols">');
     expect(page).toContain("ATOM <\\/script>");
+  });
+});
+
+describe("HTML figure embeds", () => {
+  const fig = (md: string, url: string) => renderMarkdown({ markdown: md, resolveEmbed: (r) => (r === "fig.html" ? "data:image/png;base64,BB#sdhtml=" + encodeURIComponent(url) : null) }).html;
+  it("recognises .html/.htm", () => {
+    expect(isHtmlFigurePath("a/Fig.HTML")).toBe(true);
+    expect(isHtmlFigurePath("a.htm")).toBe(true);
+    expect(isHtmlFigurePath("a.md")).toBe(false);
+  });
+  it("a stand-in image carrying the page URL (HTML export) and the label", () => {
+    const out = fig("![[fig.html|Ma figure]]", "media/fig.html");
+    expect(out).toContain('<img class="sd-embed sd-htmlfig" alt="Ma figure" src="data:image/png;base64,BB" data-html="media/fig.html">');
+  });
+  it("no page URL outside the HTML export", () => {
+    expect(fig("![[fig.html]]", "")).not.toContain("data-html");
+  });
+  it("the page carries the live runtime only when a figure is there, and allows frames", () => {
+    const base = { css: "", width: 1280, height: 720, title: "t" };
+    expect(presentationHtml({ ...base, slidesHtml: ['<div class="sd-slide">1</div>'] })).not.toContain("function sdxLive");
+    const page = presentationHtml({ ...base, slidesHtml: ['<div class="sd-slide"><img data-html="media/fig.html"></div>'] });
+    expect(page).toContain("function sdxLive");
+    expect(page).toContain("frame-src file: 'self'");
   });
 });
