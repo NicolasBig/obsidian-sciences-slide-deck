@@ -177,6 +177,8 @@ export async function renderDeckToContainer(
         const media = doc.createElement("img");
         media.className = "sd-cover-media";
         media.setAttribute("src", img.getAttribute("src") ?? "");
+        // Slide Deck HTML: keep data-* (a molecule's data-mol…), so the export can still make it live.
+        for (const a of Array.from(img.attributes)) if (a.name.startsWith("data-")) media.setAttribute(a.name, a.value);
         const scrim = doc.createElement("div");
         scrim.className = "sd-cover-scrim";
         img.remove();

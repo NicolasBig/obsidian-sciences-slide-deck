@@ -169,6 +169,7 @@ export function presentationCss(w: number, h: number): string {
     `.sdx-stage{position:fixed;left:50%;top:50%;width:${w}px;height:${h}px;transform:translate(-50%,-50%);}\n` +
     `.sdx-stage > .sd-slide{position:absolute !important;top:0;left:0;margin:0;}\n` +
     `.sdx-stage > .sd-slide:not(.sdx-on){display:none !important;}\n` +
+    `.sdx-mol-cover .sd-content,.sdx-mol-cover .sd-region{pointer-events:none;}.sdx-mol-cover .sd-region > *{pointer-events:auto;}\n` +
     `@media print{html,body{overflow:visible;height:auto;background:#fff;}.sdx-stage{position:static;transform:none;width:auto;height:auto;}` +
     `.sdx-stage > .sd-slide{position:relative !important;display:block !important;break-after:page;}}`
   );
@@ -213,6 +214,8 @@ function sdxLive(slide){if(!window.$3Dmol)return;
   img.setAttribute('data-live','1');var host=img.offsetParent||img.parentNode,d=document.createElement('div');
   d.className='sdx-mol-live';d.style.cssText='position:absolute;z-index:2;left:'+img.offsetLeft+'px;top:'+img.offsetTop+'px;width:'+img.offsetWidth+'px;height:'+img.offsetHeight+'px;';
   host.appendChild(d);
+  // cover media sits under the text layer: let the empty parts of that layer pass the mouse through
+  if(img.classList.contains('sd-cover-media'))slide.classList.add('sdx-mol-cover');
   try{var v=$3Dmol.createViewer(d,{backgroundColor:'white',backgroundAlpha:0,antialias:true});v.addModel(m.text,m.format);sdxMolStyle(v,img.getAttribute('data-mol-style')||'cartoon');
    if(img.hasAttribute('data-mol-spin'))v.spin('y',.6);img.style.visibility='hidden';}catch(e){d.remove();}});}`;
 }
