@@ -154,3 +154,104 @@ export async function exportImages(app: App, doc: Document, win: Window, file: T
   } finally { host.dispose(); }
  } catch (e) { new Notice(t("notice.exportFailed", String(e))); }
 }
+
+// ─── Slide Deck HTML: export as a standalone HTML presentation ──────────────────────────────
+
+/** Policy of the exported page. Unlike the PDF file it must run the small navigation script below
+ *  and load the copied videos (`media/…`, relative to the page, also when opened from disk). */
+export const HTML_EXPORT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https: file: 'self'; media-src file: data: blob: https: 'self'; font-src data: 'self'; base-uri 'none'; form-action 'none'";
+
+/** One slide on screen, scaled to the window; the slides themselves keep their exported layout. */
+export function presentationCss(w: number, h: number): string {
+  return (
+    `html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#111;}\n` +
+    `.sdx-stage{position:fixed;left:50%;top:50%;width:${w}px;height:${h}px;transform:translate(-50%,-50%);}\n` +
+    `.sdx-stage > .sd-slide{position:absolute !important;top:0;left:0;margin:0;}\n` +
+    `.sdx-stage > .sd-slide:not(.sdx-on){display:none !important;}\n` +
+    `@media print{html,body{overflow:visible;height:auto;background:#fff;}.sdx-stage{position:static;transform:none;width:auto;height:auto;}` +
+    `.sdx-stage > .sd-slide{position:relative !important;display:block !important;break-after:page;}}`
+  );
+}
+
+/** Keyboard navigation: → ↓ Space PageDown N next · ← ↑ PageUp P previous · Home/End · F full screen.
+ *  The slide number is kept in the address (#3), so a reload stays on the same slide. Videos of the
+ *  slide that is left are paused; videos marked `autoplay` start when their slide is shown. */
+export function presentationScript(w: number, h: number): string {
+  return `(function(){
+var st=document.querySelector('.sdx-stage'),S=Array.prototype.slice.call(st.children),i=0;
+function fit(){var k=Math.min(innerWidth/${w},innerHeight/${h});st.style.transform='translate(-50%,-50%) scale('+k+')';}
+function show(n){n=Math.max(0,Math.min(S.length-1,n));
+ S[i].querySelectorAll('video').forEach(function(v){v.pause();});
+ S[i].classList.remove('sdx-on');i=n;S[i].classList.add('sdx-on');
+ S[i].querySelectorAll('video[data-autoplay]').forEach(function(v){v.muted=true;v.currentTime=0;var p=v.play();if(p&&p.catch)p.catch(function(){});});
+ try{history.replaceState(null,'','#'+(i+1));}catch(e){}}
+document.addEventListener('keydown',function(e){
+ if(e.target&&e.target.tagName==='VIDEO'&&(e.key===' '||e.key==='ArrowLeft'||e.key==='ArrowRight'))return;
+ var k=e.key;
+ if(k==='ArrowRight'||k==='ArrowDown'||k===' '||k==='PageDown'||k==='n'||k==='N'){show(i+1);e.preventDefault();}
+ else if(k==='ArrowLeft'||k==='ArrowUp'||k==='PageUp'||k==='p'||k==='P'){show(i-1);e.preventDefault();}
+ else if(k==='Home'){show(0);e.preventDefault();}
+ else if(k==='End'){show(S.length-1);e.preventDefault();}
+ else if(k==='f'||k==='F'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen();}
+});
+addEventListener('resize',fit);fit();
+var start=parseInt((location.hash||'').slice(1),10);i=0;S[0].classList.add('sdx-on');show(isNaN(start)?0:start-1);
+})();`;
+}
+
+/** The standalone page: deck CSS + presentation CSS, all slides in one stage, the navigation script. */
+export function presentationHtml(opts: { css: string; slidesHtml: string[]; width: number; height: number; title: string }): string {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return (
+    `<!doctype html><html><head><meta charset="utf-8">` +
+    `<meta http-equiv="Content-Security-Policy" content="${esc(HTML_EXPORT_CSP)}">` +
+    `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(opts.title)}</title>` +
+    `<style>${opts.css}\n${presentationCss(opts.width, opts.height)}</style></head>` +
+    `<body><div class="sdx-stage">${opts.slidesHtml.join("")}</div>` +
+    `<script>${presentationScript(opts.width, opts.height)}</script></body></html>`
+  );
+}
+
+/** `<Export folder>/<note>-html/index.html` + `media/` with a copy of every embedded video, then opens
+ *  the page in the system browser. Images and GIFs stay inside the page as data URLs. */
+export async function exportHtml(app: App, doc: Document, file: TFile | null, registry: ThemeRegistry, defaults?: Partial<DeckDirectives>, customCss = "", themeOverride?: string, exportFolder = "Slide-Deck-Export"): Promise<void> {
+ try {
+  // Unique file name per video inside media/ (two notes' `film.mp4` from different folders must not collide).
+  const names = new Map<string, string>();
+  const used = new Set<string>();
+  const mediaName = (f: TFile): string => {
+    let n = names.get(f.path);
+    if (n) return n;
+    n = f.name;
+    for (let k = 2; used.has(n.toLowerCase()); k++) n = `${f.basename}-${k}.${f.extension}`;
+    used.add(n.toLowerCase()); names.set(f.path, n);
+    return n;
+  };
+  const loaded = await loadDeck(app, file, defaults, { registry, themeKey: themeOverride, videoUrl: (f) => `media/${encodeURIComponent(mediaName(f))}` });
+  if (!loaded || loaded.deck.slides.length === 0) { new Notice(t("notice.noActiveNote")); return; }
+  const deck = withTheme(loaded.deck, themeOverride);
+  const geo = geometryFor(deck.directives.aspect);
+  new Notice(t("notice.exporting"));
+  // Host fonts as everywhere (project rule): outside Obsidian their app:// URLs do not load and the
+  // page falls back to the system font, which runs narrower than Inter, so the fit stays safe.
+  const { slidesHtml, css } = await buildIsolatedDeck(doc, deck, loaded.resolveEmbed, registry, withHostFonts(doc, customCss));
+  const adapter = app.vault.adapter;
+  const base = file?.basename ?? "deck";
+  const root = exportFolder.replace(/\/+$/, "") || "Slide-Deck-Export";
+  const folder = `${root}/${base}-html`;
+  await ensureDir(adapter, folder);
+  if (loaded.videos.length > 0) {
+    await ensureDir(adapter, `${folder}/media`);
+    for (const v of loaded.videos) {
+      const dest = `${folder}/media/${mediaName(v)}`;
+      if (await adapter.exists(dest)) await adapter.remove(dest);
+      await adapter.copy(v.path, dest);
+    }
+  }
+  const path = `${folder}/index.html`;
+  await adapter.write(path, presentationHtml({ css, slidesHtml, width: geo.width, height: geo.height, title: base }));
+  const open = (app as unknown as { openWithDefaultApp?: (p: string) => Promise<void> }).openWithDefaultApp;
+  if (typeof open === "function") { try { await open.call(app, path); } catch { /* the notice still names the file */ } }
+  new Notice(t("notice.htmlSaved", path));
+ } catch (e) { new Notice(t("notice.exportFailed", String(e))); }
+}

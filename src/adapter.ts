@@ -2,6 +2,7 @@ import { type App, TFile } from "obsidian";
 import { parseDeck, type DeckDirectives, type SlideDeck } from "./vendor/deck-core/pure/slide-model";
 import { resolveTheme, type ThemeRegistry } from "./vendor/deck-core/pure/presets";
 import { binaryToDataUrl, mimeForExtension } from "./vendor/kit/data-url";
+import { isVideoPath } from "./vendor/deck-core/pure/render/md2html";
 
 /** The modifier names a theme declares for itself (`/* sd-modifiers: … *\/`), for handing to
  *  `parseDeck` as `knownModifiers`. Without them a theme with its own variants reports one
@@ -27,12 +28,29 @@ export interface LoadedDeck {
   deck: SlideDeck;
   resolveEmbed: (ref: string) => string | null;
   frontmatterTheme?: string; // the note's OWN theme: key (undefined if it has none) — drives the preview source label
+  videos: TFile[]; // video files the deck embeds (Slide Deck HTML: the HTML export copies them next to the page)
+}
+
+/** Intrinsic size of a video, read from its metadata in Obsidian's own window. Null if it cannot
+ *  be read within `timeoutMs` (unsupported codec, missing file): the video then lays out at the
+ *  browser's default ratio until it loads. */
+function probeVideoSize(url: string, timeoutMs = 4000): Promise<{ w: number; h: number } | null> {
+  return new Promise((resolve) => {
+    const v = activeDocument.createElement("video");
+    const done = (r: { w: number; h: number } | null) => { window.clearTimeout(timer); v.removeAttribute("src"); v.load(); resolve(r); };
+    const timer = window.setTimeout(() => done(null), timeoutMs);
+    v.preload = "metadata";
+    v.muted = true;
+    v.addEventListener("loadedmetadata", () => done(v.videoWidth > 0 ? { w: v.videoWidth, h: v.videoHeight } : null), { once: true });
+    v.addEventListener("error", () => done(null), { once: true });
+    v.src = url;
+  });
 }
 
 /** Load a specific Markdown file as a deck. Returns null for a missing or non-Markdown file. */
 export async function loadDeck(
   app: App, file: TFile | null, defaults?: Partial<DeckDirectives>,
-  opts?: { registry?: ThemeRegistry; themeKey?: string },
+  opts?: { registry?: ThemeRegistry; themeKey?: string; videoUrl?: (file: TFile) => string },
 ): Promise<LoadedDeck | null> {
   if (!file || file.extension !== "md") return null; // only Markdown notes become decks (skip PDFs etc.)
   const source = await app.vault.read(file);
@@ -52,15 +70,26 @@ export async function loadDeck(
   // deck-core ruft `resolveEmbed` nur mit dem Pfad (`![[a.svg|48]]` -> "a.svg"); Cache und
   // Suche arbeiten deshalb am Pfad. Ein `\` direkt vor dem `|` gehört zur Tabellensyntax.
   for (const s of deck.slides) for (const m of s.markdown.matchAll(/!\[\[([^\]]+?)\]\]/g)) refs.add(embedPath(m[1]));
+  const videos: TFile[] = [];
   for (const ref of refs) {
     const dest = app.metadataCache.getFirstLinkpathDest(ref, file.path);
+    // Videos are never inlined as data URLs (a microscopy film can be hundreds of MB): the preview
+    // and PDF point at the vault file, the HTML export at its copy in media/.
+    if (dest instanceof TFile && isVideoPath(dest.path)) {
+      const local = app.vault.getResourcePath(dest);
+      const size = await probeVideoSize(local);
+      const url = opts?.videoUrl ? opts.videoUrl(dest) : local;
+      cache.set(ref, size ? `${url}#sdv=${size.w}x${size.h}` : url);
+      if (!videos.includes(dest)) videos.push(dest);
+      continue;
+    }
     if (dest instanceof TFile && mimeForExtension(dest.extension) !== null) {
       try { cache.set(ref, binaryToDataUrl(await app.vault.readBinary(dest), dest.extension)); } catch { /* missing -> warning later */ }
     }
   }
   const fmTheme = app.metadataCache.getFileCache(file)?.frontmatter?.theme as unknown;
   const frontmatterTheme = typeof fmTheme === "string" ? fmTheme : undefined;
-  return { deck, resolveEmbed: (ref) => cache.get(ref) ?? null, frontmatterTheme };
+  return { deck, resolveEmbed: (ref) => cache.get(ref) ?? null, frontmatterTheme, videos };
 }
 
 /** Convenience: load the currently active note as a deck. */

@@ -1,9 +1,9 @@
 {
-  "id": "slide-deck",
-  "name": "Slide Deck",
+  "id": "slide-deck-html",
+  "name": "Slide Deck HTML",
   "version": "0.25.0",
   "minAppVersion": "1.11.4",
-  "description": "Turn a Markdown note into a slide deck and export it to PDF or a PNG image series, with live readability checks.",
+  "description": "Turn a Markdown note into a slide deck and export it to PDF or a PNG image series, with live readability checks, or to a standalone HTML presentation with video.",
   "author": "Johannes Kaindl",
   "authorUrl": "https://github.com/johannes-kaindl",
   "fundingUrl": "",

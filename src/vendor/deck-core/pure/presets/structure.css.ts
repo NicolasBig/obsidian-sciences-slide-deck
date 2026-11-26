@@ -128,11 +128,11 @@ export const STRUCTURE_CSS = `
 .sd-mermaid svg{ display:block; margin-inline:auto; max-width:100%; max-height:100%; }
 .sd-content.sd-has-media{ display:flex; flex-direction:column; }
 .sd-content.sd-has-media > .sd-region{ flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
-.sd-content.sd-has-media .sd-region > p:has(> img.sd-embed:not(.sd-embed-sized):only-child),
+.sd-content.sd-has-media .sd-region > p:has(> :is(img,video).sd-embed:not(.sd-embed-sized):only-child),
 .sd-content.sd-has-media .sd-region > .sd-media-cell,
 .sd-content.sd-has-media .sd-region > .sd-mermaid{ flex:1 1 0; min-height:0; margin:var(--sd-space-xs,.5em) 0; }
-.sd-content.sd-has-media .sd-region > p > img.sd-embed:not(.sd-embed-sized):only-child,
-.sd-content.sd-has-media .sd-region > .sd-media-cell > img.sd-embed:not(.sd-embed-sized),
+.sd-content.sd-has-media .sd-region > p > :is(img,video).sd-embed:not(.sd-embed-sized):only-child,
+.sd-content.sd-has-media .sd-region > .sd-media-cell > :is(img,video).sd-embed:not(.sd-embed-sized),
 .sd-content.sd-has-media .sd-region > .sd-mermaid > svg{ width:100%; height:100%; object-fit:contain; }
 
 /* Media in a COLUMN. The rules above bind the fill to .sd-content, which only works when
@@ -145,11 +145,11 @@ export const STRUCTURE_CSS = `
 .sd-content:has(> .sd-region-title):has(> .sd-region.sd-has-media){ grid-template-rows:min-content 1fr; }
 .sd-content:not(:has(> .sd-region-title)):has(> .sd-region.sd-has-media){ grid-template-rows:1fr; }
 .sd-region.sd-has-media{ min-height:0; display:flex; flex-direction:column; }
-.sd-region.sd-has-media > p:has(> img.sd-embed:not(.sd-embed-sized):only-child),
+.sd-region.sd-has-media > p:has(> :is(img,video).sd-embed:not(.sd-embed-sized):only-child),
 .sd-region.sd-has-media > .sd-media-cell,
 .sd-region.sd-has-media > .sd-mermaid{ flex:1 1 0; min-height:0; margin:var(--sd-space-xs,.5em) 0; }
-.sd-region.sd-has-media > p > img.sd-embed:not(.sd-embed-sized):only-child,
-.sd-region.sd-has-media > .sd-media-cell > img.sd-embed:not(.sd-embed-sized),
+.sd-region.sd-has-media > p > :is(img,video).sd-embed:not(.sd-embed-sized):only-child,
+.sd-region.sd-has-media > .sd-media-cell > :is(img,video).sd-embed:not(.sd-embed-sized),
 .sd-region.sd-has-media > .sd-mermaid > svg{ width:100%; height:100%; object-fit:contain; }
 .sd-missing-embed{ color:#8a4b00; border:2px dashed #8a4b00; padding:0 .3em; border-radius:4px; }
 

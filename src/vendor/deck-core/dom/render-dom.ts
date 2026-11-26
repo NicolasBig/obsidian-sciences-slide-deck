@@ -194,13 +194,13 @@ export async function renderDeckToContainer(
     if (
       !cover &&
       slide.regions.length === 1 &&
-      inner.querySelector(".sd-region > p > img.sd-embed:not(.sd-embed-sized):only-child, .sd-region > img.sd-embed:not(.sd-embed-sized), .sd-region > .sd-mermaid")
+      inner.querySelector(".sd-region > p > :is(img,video).sd-embed:not(.sd-embed-sized):only-child, .sd-region > :is(img,video).sd-embed:not(.sd-embed-sized), .sd-region > .sd-mermaid")
     ) {
       inner.classList.add("sd-has-media");
       // Obsidian ![[embeds]] render as a bare <img> directly under .sd-region (no
       // <p>); wrap each in a cell so it shares the same fill structure as the
       // <p>-wrapped markdown ![](…) images.
-      for (const img of Array.from(inner.querySelectorAll(".sd-region > img.sd-embed:not(.sd-embed-sized)"))) {
+      for (const img of Array.from(inner.querySelectorAll(".sd-region > :is(img,video).sd-embed:not(.sd-embed-sized)"))) {
         const cell = doc.createElement("div");
         cell.className = "sd-media-cell";
         img.parentNode?.insertBefore(cell, img);
@@ -213,9 +213,9 @@ export async function renderDeckToContainer(
     // above: that one governs every single-region deck already in the wild.
     if (!cover && slide.regions.length > 1) {
       for (const region of Array.from(inner.querySelectorAll<HTMLElement>(".sd-region"))) {
-        if (!region.querySelector(":scope > p > img.sd-embed:not(.sd-embed-sized):only-child, :scope > img.sd-embed:not(.sd-embed-sized), :scope > .sd-mermaid")) continue;
+        if (!region.querySelector(":scope > p > :is(img,video).sd-embed:not(.sd-embed-sized):only-child, :scope > :is(img,video).sd-embed:not(.sd-embed-sized), :scope > .sd-mermaid")) continue;
         region.classList.add("sd-has-media");
-        for (const img of Array.from(region.querySelectorAll(":scope > img.sd-embed:not(.sd-embed-sized)"))) {
+        for (const img of Array.from(region.querySelectorAll(":scope > :is(img,video).sd-embed:not(.sd-embed-sized)"))) {
           const cell = doc.createElement("div");
           cell.className = "sd-media-cell";
           img.parentNode?.insertBefore(cell, img);

@@ -1,5 +1,5 @@
 import { Plugin, getLanguage, TFile, TAbstractFile, Notice, normalizePath } from "obsidian";
-import { exportPdf, exportImages } from "./export";
+import { exportPdf, exportImages, exportHtml } from "./export";
 import { SlideDeckHubView, VIEW_TYPE_HUB } from "./hub-view";
 import { t, pickLang, setLang } from "./i18n";
 import { SlideDeckSettings, SlideDeckSettingTab, migrateLegacyThemeKeys, loadSettingsWithReport } from "./settings";
@@ -74,6 +74,10 @@ export default class SlideDeckPlugin extends Plugin {
     this.addCommand({
       id: "export-images", name: t("cmd.exportImages"),
       callback: () => void exportImages(this.app, activeDocument, activeWindow, this.app.workspace.getActiveFile(), this.themeStore.getMap(), { theme: this.settings.defaultTheme, minFontPx: this.settings.minFontPx }, this.settings.imageScale, this.settings.customCss, this.settings.exportFolder),
+    });
+    this.addCommand({
+      id: "export-html", name: t("cmd.exportHtml"),
+      callback: () => void exportHtml(this.app, activeDocument, this.app.workspace.getActiveFile(), this.themeStore.getMap(), { theme: this.settings.defaultTheme, minFontPx: this.settings.minFontPx }, this.settings.customCss, undefined, this.settings.exportFolder),
     });
     this.addCommand({
       id: "insert-image-slot", name: t("cmd.insertImageSlot"),

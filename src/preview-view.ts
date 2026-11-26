@@ -3,7 +3,7 @@ import { loadDeck } from "./adapter";
 import { buildIsolatedDeck } from "./vendor/deck-core/dom/render-dom";
 import { createIsolatedDeckIframe, type IsolatedIframe } from "./vendor/deck-core/dom/iframe-host";
 import { PREVIEW_CHROME_CSS } from "./vendor/deck-core/dom/chrome-css";
-import { exportPdf, exportImages, withHostFonts } from "./export";
+import { exportPdf, exportImages, exportHtml, withHostFonts } from "./export";
 import { setNoteTheme } from "./frontmatter-writer";
 import { activeDoc, activeWin } from "./dom-safe";
 import { geometryFor } from "./vendor/deck-core/pure/geometry";
@@ -108,6 +108,8 @@ export class PreviewPanel implements HubPanel<HubTabId> {
     const defaults = () => ({ theme: this.effectiveTheme, minFontPx: this.plugin.settings.minFontPx });
     mkBtn(expRow, "file-text", t("toolbar.exportPdf"), () => void exportPdf(this.plugin.app, activeDoc(), activeWin(), this.currentFile, this.plugin.themeStore.getMap(), defaults(), this.plugin.settings.customCss, this.effectiveTheme, this.plugin.settings.exportFolder));
     mkBtn(expRow, "image", t("toolbar.exportImages"), () => void exportImages(this.plugin.app, activeDoc(), activeWin(), this.currentFile, this.plugin.themeStore.getMap(), defaults(), this.plugin.settings.imageScale, this.plugin.settings.customCss, this.plugin.settings.exportFolder, this.effectiveTheme));
+
+    mkBtn(expRow, "presentation", t("toolbar.exportHtml"), () => void exportHtml(this.plugin.app, activeDoc(), this.currentFile, this.plugin.themeStore.getMap(), defaults(), this.plugin.settings.customCss, this.effectiveTheme, this.plugin.settings.exportFolder));
 
     this.fileLabel = bar.createSpan({ cls: "sd-toolbar-file" });
   }

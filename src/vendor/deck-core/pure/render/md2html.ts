@@ -136,6 +136,42 @@ function splitEmbedRef(ref: string): EmbedRef {
   return { path, size: null, alt: rest === "" ? null : rest };
 }
 
+/** Video embeds (Slide Deck HTML). */
+export const VIDEO_EXTENSIONS: readonly string[] = ["mp4", "webm", "mov", "m4v", "ogv"];
+export function isVideoPath(path: string): boolean {
+  const dot = path.lastIndexOf(".");
+  return dot >= 0 && VIDEO_EXTENSIONS.includes(path.slice(dot + 1).toLowerCase());
+}
+
+/** `![[film.mp4]]`, `![[film.mp4|600]]`, `![[film.mp4|autoplay loop]]`, `![[film.mp4|600 autoplay loop muted nocontrols]]`.
+ *  The loader may append `#sdv=WxH` (intrinsic size, probed in Obsidian) to `src`: it becomes the
+ *  element's aspect ratio, so the slide is laid out right before the video itself has loaded.
+ *  `autoplay` is written as `data-autoplay` (+ muted, which browsers require for autoplay): the
+ *  HTML export starts the video when its slide is shown, not all videos at page load. */
+function videoTag(md: MarkdownIt, ref: string, src: string): string {
+  const bar = ref.indexOf("|");
+  const words = bar < 0 ? [] : ref.slice(bar + 1).replace(/\\$/, "").trim().toLowerCase().split(/[\s,]+/).filter(Boolean);
+  let width: number | null = null;
+  let height: number | null = null;
+  const flags = new Set<string>();
+  for (const w of words) {
+    const wh = /^(\d+)(?:x(\d+))?$/.exec(w);
+    if (wh) { width = Number(wh[1]); height = wh[2] !== undefined ? Number(wh[2]) : null; } else flags.add(w);
+  }
+  const hash = src.indexOf("#sdv=");
+  const dims = hash >= 0 ? /^#sdv=(\d+)x(\d+)$/.exec(src.slice(hash)) : null;
+  const cleanSrc = hash >= 0 ? src.slice(0, hash) : src;
+  const attrs: string[] = [`class="sd-embed sd-video${width !== null ? " sd-embed-sized" : ""}"`, `src="${md.utils.escapeHtml(cleanSrc)}"`, `preload="metadata"`, "playsinline"];
+  if (!flags.has("nocontrols")) attrs.push("controls");
+  if (flags.has("loop")) attrs.push("loop");
+  if (flags.has("autoplay")) attrs.push("data-autoplay", "muted");
+  else if (flags.has("muted")) attrs.push("muted");
+  if (width !== null) attrs.push(`width="${width}"`);
+  if (height !== null) attrs.push(`height="${height}"`);
+  if (dims) attrs.push(`style="aspect-ratio:${dims[1]} / ${dims[2]}"`);
+  return `<video ${attrs.join(" ")}></video>`;
+}
+
 const EMBED_RE = /!\[\[([^\]]+?)\]\]/g;
 
 /** Apply `replacer` to every ![[ref]] that is not inside code. Block code comes from
@@ -262,6 +298,7 @@ export function renderMarkdown(input: RenderInput): RenderedSlide {
   const preprocessed = replaceEmbedsOutsideCode(md, input.markdown, (_m, ref: string) => {
     const { path, size, alt } = splitEmbedRef(ref);
     const src = input.resolveEmbed(path);
+    if (src && isVideoPath(path)) return videoTag(md, ref, src);
     if (src) {
       const attrs = size
         ? `class="sd-embed sd-embed-sized" width="${size.width}"${size.height !== null ? ` height="${size.height}"` : ""}`
