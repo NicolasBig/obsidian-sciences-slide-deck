@@ -13,6 +13,7 @@ import type { ThemeRegistry } from "./vendor/deck-core/pure/presets";
 import { ensureDir } from "./vendor/kit/ensure-dir";
 import { collectFontFaces } from "./vendor/kit/font-faces";
 import type { StyleSheetSource } from "./vendor/kit/collect-css";
+import { MOLECULE_STYLE_JS, moleculeLibrary, scriptSafe } from "./molecule";
 
 /** Schriften, die Obsidian im Hauptdokument per `@font-face` laedt und die Themes beim Namen nennen (deck-core-Presets: `"Inter", system-ui, …`). */
 export const HOST_FONT_FAMILIES: readonly string[] = ["Inter"];
@@ -159,7 +160,7 @@ export async function exportImages(app: App, doc: Document, win: Window, file: T
 
 /** Policy of the exported page. Unlike the PDF file it must run the small navigation script below
  *  and load the copied videos (`media/…`, relative to the page, also when opened from disk). */
-export const HTML_EXPORT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https: file: 'self'; media-src file: data: blob: https: 'self'; font-src data: 'self'; base-uri 'none'; form-action 'none'";
+export const HTML_EXPORT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https: file: 'self'; media-src file: data: blob: https: 'self'; worker-src blob:; font-src data: 'self'; base-uri 'none'; form-action 'none'";
 
 /** One slide on screen, scaled to the window; the slides themselves keep their exported layout. */
 export function presentationCss(w: number, h: number): string {
@@ -183,6 +184,7 @@ function fit(){var k=Math.min(innerWidth/${w},innerHeight/${h});st.style.transfo
 function show(n){n=Math.max(0,Math.min(S.length-1,n));
  S[i].querySelectorAll('video').forEach(function(v){v.pause();});
  S[i].classList.remove('sdx-on');i=n;S[i].classList.add('sdx-on');
+ if(typeof sdxLive==='function')sdxLive(S[i]);
  S[i].querySelectorAll('video[data-autoplay]').forEach(function(v){v.muted=true;v.currentTime=0;var p=v.play();if(p&&p.catch)p.catch(function(){});});
  try{history.replaceState(null,'','#'+(i+1));}catch(e){}}
 document.addEventListener('keydown',function(e){
@@ -199,8 +201,29 @@ var start=parseInt((location.hash||'').slice(1),10);i=0;S[0].classList.add('sdx-
 })();`;
 }
 
-/** The standalone page: deck CSS + presentation CSS, all slides in one stage, the navigation script. */
-export function presentationHtml(opts: { css: string; slidesHtml: string[]; width: number; height: number; title: string }): string {
+/** Live molecules: when a slide is shown, every snapshot <img data-mol> on it gets a 3Dmol.js viewer laid
+ *  exactly over it (same box, transparent background), built once. The snapshot stays underneath, so a
+ *  browser without WebGL still shows the picture. Structures come from the #sdx-mols JSON block. */
+export function moleculeRuntime(): string {
+  return `${MOLECULE_STYLE_JS}
+var sdxMols=null;
+function sdxLive(slide){if(!window.$3Dmol)return;
+ if(!sdxMols){var b=document.getElementById('sdx-mols');sdxMols=b?JSON.parse(b.textContent):{};}
+ slide.querySelectorAll('img[data-mol]:not([data-live])').forEach(function(img){var m=sdxMols[img.getAttribute('data-mol')];if(!m)return;
+  img.setAttribute('data-live','1');var host=img.offsetParent||img.parentNode,d=document.createElement('div');
+  d.className='sdx-mol-live';d.style.cssText='position:absolute;z-index:2;left:'+img.offsetLeft+'px;top:'+img.offsetTop+'px;width:'+img.offsetWidth+'px;height:'+img.offsetHeight+'px;';
+  host.appendChild(d);
+  try{var v=$3Dmol.createViewer(d,{backgroundColor:'white',backgroundAlpha:0,antialias:true});v.addModel(m.text,m.format);sdxMolStyle(v,img.getAttribute('data-mol-style')||'cartoon');
+   if(img.hasAttribute('data-mol-spin'))v.spin('y',.6);img.style.visibility='hidden';}catch(e){d.remove();}});}`;
+}
+
+/** The standalone page: deck CSS + presentation CSS, all slides in one stage, the navigation script.
+ *  With molecules, the 3Dmol.js library and the structures are inlined too (the page stays one folder, offline). */
+export function presentationHtml(opts: { css: string; slidesHtml: string[]; width: number; height: number; title: string; molecules?: { key: string; format: string; text: string }[]; moleculeLib?: string | null }): string {
+  const mols = opts.molecules ?? [];
+  const live = mols.length > 0 && !!opts.moleculeLib;
+  const molData: Record<string, { format: string; text: string }> = {};
+  for (const m of mols) molData[m.key] = { format: m.format, text: m.text };
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   return (
     `<!doctype html><html><head><meta charset="utf-8">` +
@@ -208,6 +231,7 @@ export function presentationHtml(opts: { css: string; slidesHtml: string[]; widt
     `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(opts.title)}</title>` +
     `<style>${opts.css}\n${presentationCss(opts.width, opts.height)}</style></head>` +
     `<body><div class="sdx-stage">${opts.slidesHtml.join("")}</div>` +
+    (live ? `<script type="application/json" id="sdx-mols">${scriptSafe(JSON.stringify(molData))}</script><script>${scriptSafe(opts.moleculeLib ?? "")}</script><script>${moleculeRuntime()}</script>` : "") +
     `<script>${presentationScript(opts.width, opts.height)}</script></body></html>`
   );
 }
@@ -249,7 +273,7 @@ export async function exportHtml(app: App, doc: Document, file: TFile | null, re
     }
   }
   const path = `${folder}/index.html`;
-  await adapter.write(path, presentationHtml({ css, slidesHtml, width: geo.width, height: geo.height, title: base }));
+  await adapter.write(path, presentationHtml({ css, slidesHtml, width: geo.width, height: geo.height, title: base, molecules: loaded.molecules, moleculeLib: moleculeLibrary() }));
   const open = (app as unknown as { openWithDefaultApp?: (p: string) => Promise<void> }).openWithDefaultApp;
   if (typeof open === "function") { try { await open.call(app, path); } catch { /* the notice still names the file */ } }
   new Notice(t("notice.htmlSaved", path));

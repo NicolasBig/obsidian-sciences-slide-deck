@@ -32,6 +32,7 @@
   "devDependencies": {
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^20",
+    "3dmol": "^3.0.0",
     "esbuild": "^0.23",
     "eslint": "^9",
     "eslint-plugin-obsidianmd": "^0.6.0",

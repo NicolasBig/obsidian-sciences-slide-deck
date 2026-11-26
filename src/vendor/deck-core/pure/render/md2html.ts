@@ -172,6 +172,44 @@ function videoTag(md: MarkdownIt, ref: string, src: string): string {
   return `<video ${attrs.join(" ")}></video>`;
 }
 
+/** Molecular structures (Slide Deck HTML): extension -> 3Dmol.js format. */
+export const MOLECULE_FORMATS: Readonly<Record<string, string>> = { pdb: "pdb", ent: "pdb", cif: "cif", mmcif: "cif", mol2: "mol2", sdf: "sdf", mol: "sdf", xyz: "xyz" };
+export const MOLECULE_STYLES: readonly string[] = ["cartoon", "stick", "sphere", "line", "surface"];
+export function moleculeFormat(path: string): string | null {
+  const dot = path.lastIndexOf(".");
+  return dot >= 0 ? MOLECULE_FORMATS[path.slice(dot + 1).toLowerCase()] ?? null : null;
+}
+/** Options after the pipe: a style word, `spin`, a width; any other words are the label (`![[4TZ4.pdb|4TZ4]]`). */
+export function moleculeOptions(ref: string): { style: string; spin: boolean; width: number | null; label: string | null } {
+  const bar = ref.indexOf("|");
+  const words = bar < 0 ? [] : ref.slice(bar + 1).replace(/\\$/, "").trim().split(/[\s,]+/).filter(Boolean);
+  let style = "cartoon"; let spin = false; let width: number | null = null; const label: string[] = [];
+  for (const w of words) {
+    const lw = w.toLowerCase();
+    if (MOLECULE_STYLES.includes(lw)) style = lw;
+    else if (lw === "spin") spin = true;
+    else if (/^\d+$/.test(lw)) width = Number(lw);
+    else label.push(w);
+  }
+  return { style, spin, width, label: label.length ? label.join(" ") : null };
+}
+
+/** A molecule is an <img> of its snapshot (so every image layout rule applies, in the preview, PDF and
+ *  PNG alike) that carries what the HTML export needs to replace it with a live 3Dmol.js viewer:
+ *  `src` comes as `<snapshot data URL>#sdmol=<format>:<url-encoded vault path>`. */
+function moleculeTag(md: MarkdownIt, ref: string, path: string, src: string): string {
+  const { style, spin, width, label } = moleculeOptions(ref);
+  const hash = src.indexOf("#sdmol=");
+  const meta = hash >= 0 ? /^#sdmol=([a-z0-9]+):(.*)$/.exec(src.slice(hash)) : null;
+  const cleanSrc = hash >= 0 ? src.slice(0, hash) : src;
+  const attrs = [`class="sd-embed sd-mol${width !== null ? " sd-embed-sized" : ""}"`, `alt="${md.utils.escapeHtml(label ?? path)}"`, `src="${md.utils.escapeHtml(cleanSrc)}"`];
+  if (width !== null) attrs.push(`width="${width}"`);
+  if (meta) attrs.push(`data-mol="${md.utils.escapeHtml(decodeURIComponent(meta[2]))}"`, `data-mol-format="${meta[1]}"`);
+  attrs.push(`data-mol-style="${style}"`);
+  if (spin) attrs.push("data-mol-spin");
+  return `<img ${attrs.join(" ")}>`;
+}
+
 const EMBED_RE = /!\[\[([^\]]+?)\]\]/g;
 
 /** Apply `replacer` to every ![[ref]] that is not inside code. Block code comes from
@@ -299,6 +337,7 @@ export function renderMarkdown(input: RenderInput): RenderedSlide {
     const { path, size, alt } = splitEmbedRef(ref);
     const src = input.resolveEmbed(path);
     if (src && isVideoPath(path)) return videoTag(md, ref, src);
+    if (src && moleculeFormat(path)) return moleculeTag(md, ref, path, src);
     if (src) {
       const attrs = size
         ? `class="sd-embed sd-embed-sized" width="${size.width}"${size.height !== null ? ` height="${size.height}"` : ""}`

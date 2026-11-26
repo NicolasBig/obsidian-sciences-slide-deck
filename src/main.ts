@@ -1,5 +1,6 @@
 import { Plugin, getLanguage, TFile, TAbstractFile, Notice, normalizePath } from "obsidian";
 import { exportPdf, exportImages, exportHtml } from "./export";
+import { setMoleculeLibrary } from "./molecule";
 import { SlideDeckHubView, VIEW_TYPE_HUB } from "./hub-view";
 import { t, pickLang, setLang } from "./i18n";
 import { SlideDeckSettings, SlideDeckSettingTab, migrateLegacyThemeKeys, loadSettingsWithReport } from "./settings";
@@ -38,6 +39,8 @@ export default class SlideDeckPlugin extends Plugin {
 
   async onload(): Promise<void> {
     setLang(pickLang(getLanguage()));
+    // Slide Deck HTML: 3Dmol.js ships next to main.js; without it molecules fall back to a labelled frame.
+    try { setMoleculeLibrary(await this.app.vault.adapter.read(`${this.manifest.dir ?? ""}/3Dmol-min.js`)); } catch { setMoleculeLibrary(null); }
     const loaded = loadSettingsWithReport(await this.loadData());
     this.settings = migrateLegacyThemeKeys(loaded.settings);
     if (loaded.dropped.length > 0) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderMarkdown, isVideoPath } from "../src/vendor/deck-core/pure/render/md2html";
+import { renderMarkdown, isVideoPath, moleculeFormat, moleculeOptions } from "../src/vendor/deck-core/pure/render/md2html";
 import { presentationHtml } from "../src/export";
 
 // Slide Deck HTML: ![[film.mp4]] becomes a <video>, images stay <img>.
@@ -34,5 +34,32 @@ describe("video embeds", () => {
     expect(page).toContain('<div class="sdx-stage"><div class="sd-slide">1</div><div class="sd-slide">2</div></div>');
     expect(page).toContain("<script>");
     expect(page).toContain("Content-Security-Policy");
+  });
+});
+
+describe("molecule embeds", () => {
+  const snap = "data:image/png;base64,AA#sdmol=pdb:" + encodeURIComponent("pdb/4TZ4.pdb");
+  const mol = (md: string) => renderMarkdown({ markdown: md, resolveEmbed: (r) => (r === "pdb/4TZ4.pdb" ? snap : null) }).html;
+  it("recognises structure formats", () => {
+    expect(moleculeFormat("a/4TZ4.PDB")).toBe("pdb");
+    expect(moleculeFormat("x.cif")).toBe("cif");
+    expect(moleculeFormat("x.png")).toBeNull();
+  });
+  it("a snapshot image carrying the vault path, format and style", () => {
+    const out = mol("![[pdb/4TZ4.pdb|4TZ4]]");
+    expect(out).toContain('<img class="sd-embed sd-mol" alt="4TZ4" src="data:image/png;base64,AA"');
+    expect(out).toContain('data-mol="pdb/4TZ4.pdb" data-mol-format="pdb" data-mol-style="cartoon"');
+    expect(out).not.toContain("data-mol-spin");
+  });
+  it("options: style word, spin, label", () => {
+    expect(moleculeOptions("a.pdb|surface spin Ma protéine")).toEqual({ style: "surface", spin: true, width: null, label: "Ma protéine" });
+    expect(mol("![[pdb/4TZ4.pdb|stick spin]]")).toContain('data-mol-style="stick" data-mol-spin');
+  });
+  it("the page inlines the library and structures only when there are molecules", () => {
+    const base = { css: "", slidesHtml: ['<div class="sd-slide">1</div>'], width: 1280, height: 720, title: "t" };
+    expect(presentationHtml(base)).not.toContain("sdx-mols");
+    const page = presentationHtml({ ...base, molecules: [{ key: "k", format: "pdb", text: "ATOM </script>" }], moleculeLib: "var $3Dmol={};" });
+    expect(page).toContain('<script type="application/json" id="sdx-mols">');
+    expect(page).toContain("ATOM <\\/script>");
   });
 });

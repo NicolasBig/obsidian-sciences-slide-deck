@@ -11,6 +11,10 @@ Fork de [johannes-kaindl/slide-deck](https://github.com/johannes-kaindl/slide-de
 - **Vidéos** : `![[film.mp4]]` (mp4, webm, mov, m4v, ogv). Options après `|`, combinables : une largeur (`600`), `autoplay` (coupe aussi le son), `loop`, `muted`, `nocontrols`.
   Exemple : `![[film.mp4|autoplay loop]]`.
   Les dimensions de la vidéo sont lues dans Obsidian au chargement, pour que la mise en page soit juste avant que la vidéo ne se charge.
+- **Structures moléculaires** : `![[4TZ4.pdb]]` (pdb, ent, cif, mmcif, mol2, sdf, mol, xyz). Options après `|` : un style (`cartoon` par défaut, `stick`, `sphere`, `line`, `surface`), `spin` pour une rotation lente, une largeur ; les autres mots forment l'étiquette (`![[4TZ4.pdb|4TZ4]]`).
+  - Dans Obsidian (aperçu, PDF, PNG), la molécule est une **image** rendue par 3Dmol.js dans un cadre isolé (`src/molecule.ts`), avec le style choisi et l'orientation de départ. Cette image est mise en cache par version du fichier.
+  - Dans l'export HTML, 3Dmol.js et les structures sont intégrés dans la page. À l'affichage de la diapo, un visualiseur interactif (rotation, zoom) se superpose exactement à l'image.
+  - 3Dmol.js (BSD-3-Clause, devDependency `3dmol`) est livré à côté de `main.js` sous le nom `3Dmol-min.js`. Sans ce fichier, la molécule s'affiche dans un encadré avec son nom.
 - **Identifiant du plugin** : `slide-deck-html`, pour qu'une mise à jour de Slide Deck ne l'écrase pas. Il ne peut pas être actif en même temps que Slide Deck, car les deux déclarent les mêmes vues.
 
 ## Fichiers modifiés
@@ -21,6 +25,7 @@ Fork de [johannes-kaindl/slide-deck](https://github.com/johannes-kaindl/slide-de
 - `src/adapter.ts` : les vidéos ne sont jamais converties en data URL. On lit leurs dimensions, l'option `videoUrl` sert à l'export, et la liste `videos` est renvoyée.
 - `src/export.ts` : `exportHtml`, `presentationHtml`, `presentationCss`, `presentationScript`, `HTML_EXPORT_CSP`.
 - `src/main.ts`, `src/preview-view.ts`, `src/i18n.ts` : commande, bouton, textes en anglais et en allemand.
+- `src/molecule.ts` (nouveau) : bibliothèque, image de la molécule, encadré de secours. `md2html.ts` : `moleculeFormat`, `moleculeOptions`, `moleculeTag`. `adapter.ts` : lecture des structures et des images. `export.ts` : `moleculeRuntime` et les structures intégrées à la page. `main.ts` : chargement de `3Dmol-min.js`.
 - `tests/video-embed.test.ts` (nouveau) ; `tests/host-fonts.test.ts` attend un quatrième appel à `buildIsolatedDeck`.
 
 ## Compiler et installer
@@ -29,6 +34,7 @@ Fork de [johannes-kaindl/slide-deck](https://github.com/johannes-kaindl/slide-de
 npm ci --maxsockets=4 --fetch-retries=6
 npm test && npm run lint && npm run build
 cp main.js manifest.json styles.css "$VAULT/.obsidian/plugins/slide-deck-html/"
+cp node_modules/3dmol/build/3Dmol-min.js "$VAULT/.obsidian/plugins/slide-deck-html/"
 ```
 
 Recharger ensuite Obsidian.

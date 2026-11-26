@@ -2,7 +2,8 @@ import { type App, TFile } from "obsidian";
 import { parseDeck, type DeckDirectives, type SlideDeck } from "./vendor/deck-core/pure/slide-model";
 import { resolveTheme, type ThemeRegistry } from "./vendor/deck-core/pure/presets";
 import { binaryToDataUrl, mimeForExtension } from "./vendor/kit/data-url";
-import { isVideoPath } from "./vendor/deck-core/pure/render/md2html";
+import { isVideoPath, moleculeFormat, moleculeOptions } from "./vendor/deck-core/pure/render/md2html";
+import { moleculePlaceholder, moleculeSnapshot } from "./molecule";
 
 /** The modifier names a theme declares for itself (`/* sd-modifiers: … *\/`), for handing to
  *  `parseDeck` as `knownModifiers`. Without them a theme with its own variants reports one
@@ -29,6 +30,7 @@ export interface LoadedDeck {
   resolveEmbed: (ref: string) => string | null;
   frontmatterTheme?: string; // the note's OWN theme: key (undefined if it has none) — drives the preview source label
   videos: TFile[]; // video files the deck embeds (Slide Deck HTML: the HTML export copies them next to the page)
+  molecules: { key: string; format: string; text: string }[]; // structures the deck embeds (the HTML export inlines them)
 }
 
 /** Intrinsic size of a video, read from its metadata in Obsidian's own window. Null if it cannot
@@ -69,8 +71,10 @@ export async function loadDeck(
   const refs = new Set<string>();
   // deck-core ruft `resolveEmbed` nur mit dem Pfad (`![[a.svg|48]]` -> "a.svg"); Cache und
   // Suche arbeiten deshalb am Pfad. Ein `\` direkt vor dem `|` gehört zur Tabellensyntax.
-  for (const s of deck.slides) for (const m of s.markdown.matchAll(/!\[\[([^\]]+?)\]\]/g)) refs.add(embedPath(m[1]));
+  const fullRef = new Map<string, string>(); // first full reference per path (molecule options live after the pipe)
+  for (const s of deck.slides) for (const m of s.markdown.matchAll(/!\[\[([^\]]+?)\]\]/g)) { const p = embedPath(m[1]); refs.add(p); if (!fullRef.has(p)) fullRef.set(p, m[1]); }
   const videos: TFile[] = [];
+  const molecules: LoadedDeck["molecules"] = [];
   for (const ref of refs) {
     const dest = app.metadataCache.getFirstLinkpathDest(ref, file.path);
     // Videos are never inlined as data URLs (a microscopy film can be hundreds of MB): the preview
@@ -83,13 +87,26 @@ export async function loadDeck(
       if (!videos.includes(dest)) videos.push(dest);
       continue;
     }
+    // Molecules: an image of the structure (snapshot rendered with 3Dmol.js) carrying the vault path, so the
+    // preview, PDF and PNG show the molecule and the HTML export can swap in the live viewer.
+    const molFormat = dest instanceof TFile ? moleculeFormat(dest.path) : null;
+    if (dest instanceof TFile && molFormat) {
+      try {
+        const text = await app.vault.read(dest);
+        const { style, label } = moleculeOptions(fullRef.get(ref) ?? ref);
+        const snap = await moleculeSnapshot(activeDocument, `${dest.path}@${dest.stat.mtime}`, text, molFormat, style);
+        cache.set(ref, `${snap ?? moleculePlaceholder(label ?? dest.basename)}#sdmol=${molFormat}:${encodeURIComponent(dest.path)}`);
+        if (!molecules.some((m) => m.key === dest.path)) molecules.push({ key: dest.path, format: molFormat, text });
+      } catch { /* unreadable -> missing-embed warning later */ }
+      continue;
+    }
     if (dest instanceof TFile && mimeForExtension(dest.extension) !== null) {
       try { cache.set(ref, binaryToDataUrl(await app.vault.readBinary(dest), dest.extension)); } catch { /* missing -> warning later */ }
     }
   }
   const fmTheme = app.metadataCache.getFileCache(file)?.frontmatter?.theme as unknown;
   const frontmatterTheme = typeof fmTheme === "string" ? fmTheme : undefined;
-  return { deck, resolveEmbed: (ref) => cache.get(ref) ?? null, frontmatterTheme, videos };
+  return { deck, resolveEmbed: (ref) => cache.get(ref) ?? null, frontmatterTheme, videos, molecules };
 }
 
 /** Convenience: load the currently active note as a deck. */
