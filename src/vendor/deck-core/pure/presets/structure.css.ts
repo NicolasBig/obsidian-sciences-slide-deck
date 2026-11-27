@@ -151,6 +151,15 @@ export const STRUCTURE_CSS = `
 .sd-region.sd-has-media > p > :is(img,video).sd-embed:not(.sd-embed-sized):only-child,
 .sd-region.sd-has-media > .sd-media-cell > :is(img,video).sd-embed:not(.sd-embed-sized),
 .sd-region.sd-has-media > .sd-mermaid > svg{ width:100%; height:100%; object-fit:contain; }
+/* Slide Deck HTML: references band (> [!ref]). Always at the bottom of the content area, above the
+   footer; the content area gives up its height (render-dom sets --sd-refs-h), so nothing overlaps it.
+   Themes restyle it or narrow it to the text side (cover and panel layouts). */
+.sd-refs{ position:absolute; z-index:4; left:var(--sd-pad,64px); right:var(--sd-pad,64px); bottom:var(--sd-pad,64px);
+  font-size:var(--sd-refs-size,.5em); line-height:1.3; color:var(--sd-muted,inherit); text-align:left;
+  border-top:1px solid color-mix(in srgb,currentColor 30%,transparent); padding-top:.35em; box-sizing:border-box; }
+.sd-refs > *{ margin:0; white-space:pre-line; }
+.sd-refs > * + *{ margin-top:.15em; }
+.sd-has-refs > .sd-content{ height:calc(100% - var(--sd-refs-h,0px) - var(--sd-refs-gap,.5em)); }
 /* Slide Deck HTML: an overfull slide laid out in a widened box (render-dom zoomOutToFill). */
 .sd-fit-zoom{ box-sizing:border-box; }
 .sd-missing-embed{ color:#8a4b00; border:2px dashed #8a4b00; padding:0 .3em; border-radius:4px; }

@@ -153,6 +153,23 @@ export async function renderDeckToContainer(
       inner.appendChild(regionEl);
       renderWarnings.push(...r.warnings);
     }
+    // Slide Deck HTML: references. A `> [!ref]` callout (also `refs`, `cite`, `source`) anywhere on
+    // the slide moves to one band at the bottom of the content area, the same place on every slide;
+    // pass 2 shrinks the content area by its height, so text, columns and figures make room for it.
+    const refCallouts = Array.from(inner.querySelectorAll<HTMLElement>(":is(.sd-callout-ref,.sd-callout-refs,.sd-callout-cite,.sd-callout-source)"));
+    if (refCallouts.length > 0) {
+      const refs = doc.createElement("div");
+      refs.className = "sd-refs";
+      for (const c of refCallouts) {
+        const body = c.querySelector(".sd-callout-body");
+        if (body) while (body.firstChild) refs.appendChild(body.firstChild);
+        const region = c.parentElement;
+        c.remove();
+        if (region?.classList.contains("sd-region") && !region.textContent?.trim() && region.childElementCount === 0) region.remove();
+      }
+      box.appendChild(refs);
+      box.classList.add("sd-has-refs");
+    }
     // Multi-column: hoist a leading h1/h2 out of the first column so it spans all columns.
     if (slide.layout === "two-column" || slide.layout === "columns-3") {
       const firstRegion = inner.querySelector(".sd-region");
@@ -238,6 +255,9 @@ export async function renderDeckToContainer(
 
   // Pass 2 — measure the padded content area and bake one shared scale per slide.
   for (const { box, inner, slide, renderWarnings } of built) {
+    // references band: reserve its height (CSS: .sd-has-refs > .sd-content) before measuring
+    const refsEl = box.querySelector<HTMLElement>(":scope > .sd-refs");
+    if (refsEl) box.style.setProperty("--sd-refs-h", `${Math.ceil(refsEl.getBoundingClientRect().height)}px`);
     const contentHeight = inner.scrollHeight;
     const clientHeight = inner.clientHeight;
     // Natural content span = vertical extent of .sd-content's children. scrollHeight
