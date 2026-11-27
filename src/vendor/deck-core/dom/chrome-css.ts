@@ -22,6 +22,15 @@ body { margin: 0; }
   font: 600 var(--sdx-label, 40px)/1.4 system-ui, sans-serif; padding: 0 .5em;
   color: #fff; background: rgba(0, 0, 0, .55); border-radius: 0 0 .4em 0; pointer-events: none;
 }
+/* Severity icon on the tile: ⛔ error (no-entry), ⚠ warning (triangle). Shape carries the meaning,
+   not only the colour (WCAG 1.4.1). Sized like the number label. */
+.sdx-tile[data-sev]::after {
+  content: ""; position: absolute; z-index: 10; top: calc(var(--sdx-label, 40px) * .25); right: calc(var(--sdx-label, 40px) * .25);
+  width: calc(var(--sdx-label, 40px) * 2.2); height: calc(var(--sdx-label, 40px) * 2.2);
+  background: center / contain no-repeat; filter: drop-shadow(0 0 calc(var(--sdx-label, 40px) * .15) rgba(0,0,0,.35)); pointer-events: none;
+}
+.sdx-tile[data-sev="error"]::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23d93025' stroke='%23fff' stroke-width='1.5'/%3E%3Crect x='5.5' y='10' width='13' height='4' rx='1' fill='%23fff'/%3E%3C/svg%3E"); }
+.sdx-tile[data-sev="warn"]::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.8 23 21.5H1Z' fill='%23f2b705' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3Crect x='10.8' y='8' width='2.4' height='7.5' rx='1' fill='%23222'/%3E%3Ccircle cx='12' cy='18.2' r='1.4' fill='%23222'/%3E%3C/svg%3E"); }
 .sd-deck-inner .sd-slide {
   box-shadow: 0 6px 32px rgba(0, 0, 0, 0.22);
   outline: var(--sdx-hair, 4px) solid #d6d6d6;

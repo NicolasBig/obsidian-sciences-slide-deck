@@ -169,8 +169,24 @@ export class PreviewPanel implements HubPanel<HubTabId> {
     this.warnEl.empty();
     this.disposeFrame();
     const { slidesHtml, css, warnings } = await buildIsolatedDeck(activeDoc(), deck, this.resolveEmbedFn, this.plugin.themeStore.getMap(), withHostFonts(activeDoc(), this.plugin.settings.customCss));
-    // Each slide in a numbered tile, so a warning's #N is easy to find in the grid.
-    const bodyHtml = `<div class="sd-deck-inner">${slidesHtml.map((h, i) => `<div class="sdx-tile" data-n="${i + 1}">${h}</div>`).join("")}</div>`;
+    // Each slide in a numbered tile, so a warning's #N is easy to find in the grid. A tile whose slide
+    // has an error (⛔, e.g. text that overflows even at the smallest size) or a warning (⚠, e.g. a
+    // missing image) carries the icon, and its messages as a hover tooltip. Notes (info) get no icon.
+    const rank = { error: 2, warn: 1, info: 0 } as const;
+    const worst = new Map<number, "error" | "warn">();
+    const notes = new Map<number, string[]>();
+    for (const w of warnings) {
+      if (w.severity === "info") continue;
+      const cur = worst.get(w.slideIndex);
+      if (!cur || rank[w.severity] > rank[cur]) worst.set(w.slideIndex, w.severity);
+      notes.set(w.slideIndex, [...(notes.get(w.slideIndex) ?? []), `${w.severity === "error" ? "⛔" : "⚠"} ${w.message}`]);
+    }
+    const attr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    const tile = (h: string, i: number) => {
+      const sev = worst.get(i);
+      return `<div class="sdx-tile" data-n="${i + 1}"${sev ? ` data-sev="${sev}" title="${attr((notes.get(i) ?? []).join("\n"))}"` : ""}>${h}</div>`;
+    };
+    const bodyHtml = `<div class="sd-deck-inner">${slidesHtml.map(tile).join("")}</div>`;
     this.previewFrame = await createIsolatedDeckIframe(this.deckHost.ownerDocument, { css, extraCss: PREVIEW_CHROME_CSS, bodyHtml, width: this.geoWidth, mount: this.deckHost });
     this.previewFrame.iframe.addClass("sd-deck-iframe");
     this.fitToWidth();
@@ -178,20 +194,27 @@ export class PreviewPanel implements HubPanel<HubTabId> {
     // Warnings fold into one line (counts per severity) so they never push the slides out of view;
     // opened, the list scrolls inside a capped height.
     const box = warnings.length > 0 ? this.warnEl.createEl("details", { cls: "sd-warn-box" }) : null;
+    const order = { error: 0, warn: 1, info: 2 } as const;
     if (box) {
-      const count = (s: string) => warnings.filter((w) => w.severity === s).length;
-      const parts = [["▲", count("error")], ["●", count("warn")], ["ℹ", count("info")]].filter(([, n]) => (n as number) > 0).map(([m, n]) => `${m as string} ${n as number}`);
-      box.createEl("summary", { text: `${parts.join("  ·  ")}  —  ${t("warn.summary", warnings.length)}` });
-      if (count("error") > 0) box.addClass("sd-warn-box-error");
+      // Counts per severity, each with the same icon as the tiles and the rows (styles.css).
+      const summary = box.createEl("summary");
+      for (const sev of ["error", "warn", "info"] as const) {
+        const n = warnings.filter((w) => w.severity === sev).length;
+        if (n > 0) summary.createSpan({ cls: `sd-warn-count sd-warn-sev-${sev}`, text: String(n) });
+      }
+      summary.createSpan({ text: `— ${t("warn.summary", warnings.length)}` });
+      if (warnings.some((w) => w.severity === "error")) box.addClass("sd-warn-box-error");
+      else if (warnings.some((w) => w.severity === "warn")) box.addClass("sd-warn-box-warn");
     }
-    for (const w of warnings) {
-      // Severity carries a colour, so it needs a second, non-colour channel: the glyphs
-      // are three distinct SHAPES (triangle/disc/letter), and the title spells the word.
-      // Colour alone would fail WCAG 1.4.1 — the same promise the callouts keep.
-      const mark = w.severity === "error" ? "▲" : w.severity === "warn" ? "●" : "ℹ";
+    // Errors first, then warnings, then notes; by slide within each.
+    const sorted = [...warnings].sort((a, b) => order[a.severity] - order[b.severity] || a.slideIndex - b.slideIndex);
+    for (const w of sorted) {
+      // Severity carries a colour, so it needs a second, non-colour channel: the icons are three
+      // distinct SHAPES (no-entry disc / triangle / letter i, styles.css), and the title spells the
+      // word. Colour alone would fail WCAG 1.4.1 — the same promise the callouts keep.
       const row = (box ?? this.warnEl).createDiv({
         cls: `sd-warn sd-warn-${w.kind} sd-warn-sev-${w.severity}`,
-        text: `${mark} #${w.slideIndex + 1} — ${w.message}`,
+        text: `#${w.slideIndex + 1} — ${w.message}`,
       });
       row.setAttribute("title", t(`warn.severity.${w.severity}`));
       if (w.sourceLine !== undefined) row.addEventListener("click", () => this.jumpTo(w.sourceLine!));
