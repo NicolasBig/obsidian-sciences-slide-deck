@@ -260,6 +260,7 @@ export async function renderDeckToContainer(
 
   // Pass 2 — measure the padded content area and bake one shared scale per slide.
   for (const { box, inner, slide, renderWarnings } of built) {
+    roundToPixels(inner);
     // references band: reserve its height (CSS: .sd-has-refs > .sd-content) before measuring
     const refsEl = box.querySelector<HTMLElement>(":scope > .sd-refs");
     if (refsEl) box.style.setProperty("--sd-refs-h", `${Math.ceil(refsEl.getBoundingClientRect().height)}px`);
@@ -288,12 +289,13 @@ export async function renderDeckToContainer(
       minScale,
     );
     inner.style.setProperty("transform", `scale(${fit.scale})`); // dynamic per-slide fit; origin is in .sd-content CSS
-    if (fit.scale < 1) fit = zoomOutToFill(inner, clientHeight, fit);
-    if (box.querySelector(".sd-caption-pending")) placeCaptions(box, inner, fit.scale);
+    if (fit.scale < 1) fit = zoomOutToFill(inner, clientHeight, fit, minScale);
     const composable = slide.layout === "default" || slide.layout === "two-column" || slide.layout === "columns-3";
     if (composable && shouldCenterCompose(naturalHeight, clientHeight, fit)) {
       box.classList.add("sd-compose-center");
     }
+    if (fit.scale === 1) snapToPixel(box, inner);
+    if (box.querySelector(".sd-caption-pending")) placeCaptions(box, inner, fit.scale);
     const slideWarnings = collectWarnings(slide, renderWarnings, fit);
     // Colour by severity, never by kind: an `info` warning reports a name the core does not
     // know but passed through — the documented way a theme adds its own layouts and
@@ -457,45 +459,118 @@ function placeCaptions(box: HTMLElement, inner: HTMLElement, k: number): void {
   }
 }
 
+/** Slide Deck HTML: line heights, margins and paddings given in em (or as a ratio) resolve to fractions
+ *  of a pixel, so the blocks under them (text, coloured areas) start between two pixels: soft edges,
+ *  and a 1 px jump between two slides of the same kind. Each such value is rounded to the nearest
+ *  pixel and written inline, before the slide is measured. Whole-pixel values are left alone (theme
+ *  rules that depend on --sd-fit stay live). Line height is only written on elements that hold text
+ *  themselves: a container keeps its ratio, which its children inherit. */
+function roundToPixels(inner: HTMLElement): void {
+  const win = inner.ownerDocument.defaultView;
+  if (!win) return;
+  const props = ["margin-top", "margin-bottom", "padding-top", "padding-bottom", "row-gap", "column-gap"];
+  // an element lays out lines itself when it holds text or inline elements directly
+  const holdsText = (e: Element): boolean => Array.from(e.childNodes).some((n) =>
+    n.nodeType === 3 ? (n.textContent ?? "").trim() !== "" : n instanceof win.HTMLElement && win.getComputedStyle(n).display.startsWith("inline"));
+  const writes: [HTMLElement, string, number][] = [];
+  for (const e of [inner, ...Array.from(inner.querySelectorAll<HTMLElement>("*"))]) {
+    if (e.closest("svg, .sd-mermaid, .katex")) continue;
+    const cs = win.getComputedStyle(e);
+    if (cs.display === "none" || cs.display.startsWith("inline") && cs.display !== "inline-block") continue;
+    for (const p of holdsText(e) ? ["line-height", ...props] : props) {
+      const v = cs.getPropertyValue(p);
+      const n = parseFloat(v);
+      // even a tiny fraction adds up over the lines of a list
+      if (v.endsWith("px") && Math.abs(n - Math.round(n)) > 0.0005) writes.push([e, p, Math.round(n)]);
+    }
+  }
+  // all values are read before any is written: a ratio line height read after its parent changed would differ
+  for (const [e, p, n] of writes) e.style.setProperty(p, `${n}px`, "important");
+  // an image given a width (|250) takes a fractional height from its ratio: round it (< 0.5 px of distortion)
+  for (const img of Array.from(inner.querySelectorAll<HTMLElement>(":is(img,video).sd-embed-sized"))) {
+    const h = img.getBoundingClientRect().height;
+    if (h > 0 && Math.abs(h - Math.round(h)) > 0.0005) img.style.setProperty("height", `${Math.round(h)}px`, "important");
+  }
+  // display math takes the height of its glyphs: give it a whole number of pixels
+  for (const m of Array.from(inner.querySelectorAll<HTMLElement>(".katex-block, .katex-display"))) {
+    const h = m.getBoundingClientRect().height;
+    if (Math.abs(h - Math.round(h)) > 0.0005) m.style.setProperty("min-height", `${parseFloat(win.getComputedStyle(m).height) + Math.ceil(h) - h}px`, "important");
+  }
+  // a coloured area sized by its text (a label pill) ends between two pixels: widen it to the next one
+  for (const e of Array.from(inner.querySelectorAll<HTMLElement>("*"))) {
+    if (e.closest("svg, .sd-mermaid, .katex, .sd-bars")) continue;
+    const cs = win.getComputedStyle(e);
+    if (cs.backgroundColor === "rgba(0, 0, 0, 0)" || cs.display.startsWith("inline") && cs.display !== "inline-block") continue;
+    const w = e.getBoundingClientRect().width, pw = e.parentElement?.getBoundingClientRect().width ?? 0;
+    // min-width counts the same box as the computed width (content or border box)
+    if (Math.abs(w - Math.round(w)) > 0.0005 && pw - w > 1) e.style.setProperty("min-width", `${parseFloat(cs.width) + Math.ceil(w) - w}px`, "important");
+  }
+}
+
+/** Slide Deck HTML: a vertically centred block (title, section, closing slides) lands on half pixels when
+ *  the free space is odd, which blurs the edges of its flat colour areas. Taking twice
+ *  the fraction (as a shorter box) lifts the centred block onto a whole pixel; if that does not move it
+ *  (block not centred), the height is given back. Unscaled slides only: a scaled slide has fractional positions anyway. */
+function snapToPixel(box: HTMLElement, inner: HTMLElement): void {
+  const win = box.ownerDocument.defaultView;
+  // the first block of the first region: a region can itself centre its content
+  const first = inner.querySelector<HTMLElement>(":scope > .sd-region > *") ?? inner.querySelector<HTMLElement>(":scope > .sd-region");
+  if (!first || !win) return;
+  const top = (): number => first.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  const f = top() - Math.floor(top());
+  if (f < 0.01 || f > 0.99) return;
+  const h = parseFloat(win.getComputedStyle(inner).height) || 0;
+  if (h <= 0) return;
+  // a centred block moves up by half of what its box loses in height, a bottom-aligned one by all of it
+  for (const d of [2 * f, f]) {
+    inner.style.setProperty("height", `${h - d}px`);
+    if (Math.abs(top() - Math.round(top())) <= 0.01) return;
+  }
+  inner.style.removeProperty("height");
+}
+
 /** Slide Deck HTML: shrink an overfull slide by zooming out, not by shrinking into the top-left
  *  corner. The content is laid out in a box 1/k larger and scaled by k, so it still fills the whole
  *  content area: zones anchored to an edge (the figure half of image-right/left, a title band) keep
  *  their place and size, and only the text gets smaller. The text rewraps on the wider box, so k is
  *  searched (largest k whose widened layout fits) between the plugin's own scale and 1.
  *  A theme that pins `transform:none` on a layout (title/closing slides) keeps the plain layout. */
-function zoomOutToFill(inner: HTMLElement, height: number, fit: { scale: number; overflow: boolean }): { scale: number; overflow: boolean } {
-  const minK = fit.scale;
+function zoomOutToFill(inner: HTMLElement, height: number, fit: { scale: number; overflow: boolean }, minScale: number): { scale: number; overflow: boolean } {
   const width = inner.clientWidth;
   if (width <= 0 || height <= 0) return fit;
   const win = inner.ownerDocument.defaultView;
   if (win && win.getComputedStyle(inner).transform === "none") return fit;
   inner.classList.add("sd-fit-zoom"); // box-sizing:border-box — clientWidth/Height include a theme's padding
+  // `--sd-fit` tells the theme the scale, so it can keep the slide header (eyebrow, title band,
+  // subtitle) at its unscaled size: same pixels on every slide, only the body shrinks.
   const fits = (k: number): boolean => {
+    inner.style.setProperty("--sd-fit", String(k));
     inner.style.setProperty("width", `${width / k}px`);
     inner.style.setProperty("height", `${height / k}px`);
     return inner.scrollHeight <= Math.ceil(height / k) + 1 && inner.scrollWidth <= Math.ceil(width / k) + 1;
   };
-  // Widening does not always help (content that grows with the width, such as an image in the text
-  // column): then keep the plugin's own fit, unchanged. A slide already overflowing at the floor scale
-  // keeps the widened layout: it overflows either way, and its figure half at least stays in place.
-  if (!fits(minK)) {
-    if (fit.overflow) { inner.style.setProperty("transform", `scale(${minK})`); return fit; }
-    inner.style.removeProperty("width");
-    inner.style.removeProperty("height");
+  // The plugin's own scale was measured without the widening and the header compensation: step
+  // down from it until the widened layout fits (or the floor is reached).
+  let lo = fit.scale;
+  while (!fits(lo) && lo > minScale) lo = Math.max(minScale, lo - 0.02);
+  if (!fits(lo)) {
+    // Widening does not help (content that grows with the width, such as an image in the text
+    // column): keep the plugin's own fit. A slide overflowing anyway keeps the widened layout at the
+    // floor: its figure half and header at least stay in place.
+    if (fit.overflow || lo <= minScale) { inner.style.setProperty("transform", `scale(${lo})`); return { scale: lo, overflow: true }; }
+    for (const p of ["width", "height", "--sd-fit"]) inner.style.removeProperty(p);
     inner.classList.remove("sd-fit-zoom");
     return fit;
   }
-  let lo = minK;
   let hi = 1;
   // ponytail: 7 halvings ≈ 0.5 % precision; each is one synchronous reflow of this slide only
   for (let i = 0; i < 7; i++) {
     const mid = (lo + hi) / 2;
     if (fits(mid)) lo = mid; else hi = mid;
   }
-  const ok = fits(lo);
+  fits(lo);
   inner.style.setProperty("transform", `scale(${lo})`);
-  // still overflowing only if even the widened layout at the floor scale does not fit
-  return { scale: lo, overflow: !ok };
+  return { scale: lo, overflow: false };
 }
 
 export async function buildIsolatedDeck(

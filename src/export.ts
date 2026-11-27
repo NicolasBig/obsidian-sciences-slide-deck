@@ -165,12 +165,15 @@ export const HTML_EXPORT_CSP = "default-src 'none'; script-src 'unsafe-inline'; 
 /** One slide on screen, scaled to the window; the slides themselves keep their exported layout. */
 export function presentationCss(w: number, h: number): string {
   return (
+    // The stage is scaled with \`zoom\` (text and edges redrawn at the screen's resolution) and centred by
+    // the layout, not by a transform: a transform with a half-pixel offset blurs the whole slide.
     `html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#111;}\n` +
-    `.sdx-stage{position:fixed;left:50%;top:50%;width:${w}px;height:${h}px;transform:translate(-50%,-50%);}\n` +
+    `body{display:grid;place-items:center;}\n` +
+    `.sdx-stage{position:relative;width:${w}px;height:${h}px;flex:none;}\n` +
     `.sdx-stage > .sd-slide{position:absolute !important;top:0;left:0;margin:0;}\n` +
     `.sdx-stage > .sd-slide:not(.sdx-on){display:none !important;}\n` +
     `:is(.sdx-mol-cover,.sd-slide:has(video.sd-cover-media)) :is(.sd-content,.sd-region){pointer-events:none;}:is(.sdx-mol-cover,.sd-slide:has(video.sd-cover-media)) .sd-region > *{pointer-events:auto;}\n` +
-    `@media print{html,body{overflow:visible;height:auto;background:#fff;}.sdx-stage{position:static;transform:none;width:auto;height:auto;}` +
+    `@media print{html,body{overflow:visible;height:auto;background:#fff;display:block;}.sdx-stage{position:static;zoom:1 !important;width:auto;height:auto;}` +
     `.sdx-stage > .sd-slide{position:relative !important;display:block !important;break-after:page;}}`
   );
 }
@@ -181,7 +184,7 @@ export function presentationCss(w: number, h: number): string {
 export function presentationScript(w: number, h: number): string {
   return `(function(){
 var st=document.querySelector('.sdx-stage'),S=Array.prototype.slice.call(st.children),i=0;
-function fit(){var k=Math.min(innerWidth/${w},innerHeight/${h});st.style.transform='translate(-50%,-50%) scale('+k+')';}
+function fit(){var k=Math.min(innerWidth/${w},innerHeight/${h});st.style.zoom=k;}
 function show(n){n=Math.max(0,Math.min(S.length-1,n));
  S[i].querySelectorAll('video').forEach(function(v){v.pause();});
  S[i].classList.remove('sdx-on');i=n;S[i].classList.add('sdx-on');
