@@ -151,6 +151,8 @@ export const STRUCTURE_CSS = `
 .sd-region.sd-has-media > p > :is(img,video).sd-embed:not(.sd-embed-sized):only-child,
 .sd-region.sd-has-media > .sd-media-cell > :is(img,video).sd-embed:not(.sd-embed-sized),
 .sd-region.sd-has-media > .sd-mermaid > svg{ width:100%; height:100%; object-fit:contain; }
+/* Slide Deck HTML: an overfull slide laid out in a widened box (render-dom zoomOutToFill). */
+.sd-fit-zoom{ box-sizing:border-box; }
 .sd-missing-embed{ color:#8a4b00; border:2px dashed #8a4b00; padding:0 .3em; border-radius:4px; }
 
 /* Callouts: Bedeutung redundant — Rahmenfarbe + Form (::before) + Label-Wort.

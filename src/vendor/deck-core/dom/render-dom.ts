@@ -255,12 +255,13 @@ export async function renderDeckToContainer(
       const pct = Math.round((naturalHeight / clientHeight) * 100);
       console.warn(`[slide-deck] Folie ${slide.index + 1} läuft voll (${pct}% der Content-Höhe) — compact-Modifier erwägen.`);
     }
-    const fit = computeFit(
+    let fit = computeFit(
       { contentWidth: inner.scrollWidth, contentHeight },
       { width: inner.clientWidth, height: clientHeight },
       minScale,
     );
     inner.style.setProperty("transform", `scale(${fit.scale})`); // dynamic per-slide fit; origin is in .sd-content CSS
+    if (fit.scale < 1) fit = zoomOutToFill(inner, clientHeight, fit);
     const composable = slide.layout === "default" || slide.layout === "two-column" || slide.layout === "columns-3";
     if (composable && shouldCenterCompose(naturalHeight, clientHeight, fit)) {
       box.classList.add("sd-compose-center");
@@ -274,6 +275,47 @@ export async function renderDeckToContainer(
     warnings.push(...slideWarnings);
   }
   return warnings;
+}
+
+/** Slide Deck HTML: shrink an overfull slide by zooming out, not by shrinking into the top-left
+ *  corner. The content is laid out in a box 1/k larger and scaled by k, so it still fills the whole
+ *  content area: zones anchored to an edge (the figure half of image-right/left, a title band) keep
+ *  their place and size, and only the text gets smaller. The text rewraps on the wider box, so k is
+ *  searched (largest k whose widened layout fits) between the plugin's own scale and 1.
+ *  A theme that pins `transform:none` on a layout (title/closing slides) keeps the plain layout. */
+function zoomOutToFill(inner: HTMLElement, height: number, fit: { scale: number; overflow: boolean }): { scale: number; overflow: boolean } {
+  const minK = fit.scale;
+  const width = inner.clientWidth;
+  if (width <= 0 || height <= 0) return fit;
+  const win = inner.ownerDocument.defaultView;
+  if (win && win.getComputedStyle(inner).transform === "none") return fit;
+  inner.classList.add("sd-fit-zoom"); // box-sizing:border-box — clientWidth/Height include a theme's padding
+  const fits = (k: number): boolean => {
+    inner.style.setProperty("width", `${width / k}px`);
+    inner.style.setProperty("height", `${height / k}px`);
+    return inner.scrollHeight <= Math.ceil(height / k) + 1 && inner.scrollWidth <= Math.ceil(width / k) + 1;
+  };
+  // Widening does not always help (content that grows with the width, such as an image in the text
+  // column): then keep the plugin's own fit, unchanged. A slide already overflowing at the floor scale
+  // keeps the widened layout: it overflows either way, and its figure half at least stays in place.
+  if (!fits(minK)) {
+    if (fit.overflow) { inner.style.setProperty("transform", `scale(${minK})`); return fit; }
+    inner.style.removeProperty("width");
+    inner.style.removeProperty("height");
+    inner.classList.remove("sd-fit-zoom");
+    return fit;
+  }
+  let lo = minK;
+  let hi = 1;
+  // ponytail: 7 halvings ≈ 0.5 % precision; each is one synchronous reflow of this slide only
+  for (let i = 0; i < 7; i++) {
+    const mid = (lo + hi) / 2;
+    if (fits(mid)) lo = mid; else hi = mid;
+  }
+  const ok = fits(lo);
+  inner.style.setProperty("transform", `scale(${lo})`);
+  // still overflowing only if even the widened layout at the floor scale does not fit
+  return { scale: lo, overflow: !ok };
 }
 
 export async function buildIsolatedDeck(
