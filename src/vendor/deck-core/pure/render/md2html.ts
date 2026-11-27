@@ -343,6 +343,14 @@ export function deckHeadingShift(regions: readonly string[]): number {
   return lowest === 7 ? 0 : lowest - 1;
 }
 
+/** Slide Deck HTML: a line holding only embeds becomes an HTML block, and markdown-it ends an HTML block
+ *  only at a blank line, so the lines right after it (`![[fig.png]]` then `> [!caption]` on the next
+ *  line, as one writes in Obsidian) were swallowed as raw text. A blank line after such a line keeps
+ *  them Markdown. Only lines made of the embeds generated here (class "sd-embed") are touched. */
+export function separateEmbedLines(src: string): string {
+  return src.replace(/^((?:[ \t]*<(?:img|video)\b[^>\n]*\bsd-embed\b[^>\n]*>(?:<\/video>)?[ \t]*)+)\n(?=[ \t]*\S)/gm, "$1\n\n");
+}
+
 export function renderMarkdown(input: RenderInput): RenderedSlide {
   const md = buildMd();
   const warnings: SlideWarning[] = [];
@@ -350,7 +358,7 @@ export function renderMarkdown(input: RenderInput): RenderedSlide {
   // Pre-process ![[ref]] Obsidian embed syntax before markdown-it sees it — but never inside
   // code. Block code (fence, indented) is found by parsing with THIS markdown-it instance and
   // reading the line ranges of its tokens; code spans are skipped by `mapOutsideCodeSpans`.
-  const preprocessed = replaceEmbedsOutsideCode(md, input.markdown, (_m, ref: string) => {
+  const preprocessed = separateEmbedLines(replaceEmbedsOutsideCode(md, input.markdown, (_m, ref: string) => {
     const { path, size, alt } = splitEmbedRef(ref);
     const src = input.resolveEmbed(path);
     if (src && isVideoPath(path)) return videoTag(md, ref, src);
@@ -364,7 +372,7 @@ export function renderMarkdown(input: RenderInput): RenderedSlide {
     }
     warnings.push({ kind: "missing-embed", message: `Embed not found: ${path}` });
     return `<span class="sd-missing-embed">⟪ ${md.utils.escapeHtml(path)} ⟫</span>`;
-  });
+  }));
 
   // Bind an inline element (e.g. a KaTeX "→") to the code chip that follows it:
   // a chain like `a` → `b` must never break AFTER the arrow, or the arrow's

@@ -83,5 +83,15 @@ export async function createIsolatedDeckIframe(
   cancelFonts?.();
 
   const reveal = () => { iframe.classList.remove("sd-iso-frame-offscreen"); };
-  return { iframe, contentDoc, reveal, dispose: () => iframe.remove() };
+  return { iframe, contentDoc, reveal, dispose: () => { stopMedia(contentDoc); iframe.remove(); } };
+}
+
+/** Slide Deck HTML: abort every video load before the frame goes away. Obsidian's request filter for
+ *  vault files (app://) reads the requesting frame's origin; a request still in flight from a removed
+ *  frame has no frame, and Obsidian throws "Cannot read properties of undefined (reading 'origin')". */
+export function stopMedia(doc: Document | null | undefined): void {
+  if (!doc) return;
+  for (const v of Array.from(doc.querySelectorAll("video"))) {
+    try { v.pause(); v.removeAttribute("src"); v.load(); } catch { /* already gone */ }
+  }
 }

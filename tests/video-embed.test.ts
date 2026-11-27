@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderMarkdown, isVideoPath, isHtmlFigurePath, moleculeFormat, moleculeOptions } from "../src/vendor/deck-core/pure/render/md2html";
+import { renderMarkdown, separateEmbedLines, isVideoPath, isHtmlFigurePath, moleculeFormat, moleculeOptions } from "../src/vendor/deck-core/pure/render/md2html";
 import { presentationHtml } from "../src/export";
 
 // Slide Deck HTML: ![[film.mp4]] becomes a <video>, images stay <img>.
@@ -84,5 +84,20 @@ describe("HTML figure embeds", () => {
     const page = presentationHtml({ ...base, slidesHtml: ['<div class="sd-slide"><img data-html="media/fig.html"></div>'] });
     expect(page).toContain("function sdxLive");
     expect(page).toContain("frame-src file: 'self'");
+  });
+});
+
+describe("embed line followed directly by a callout (no blank line)", () => {
+  const html = (md: string) => renderMarkdown({ markdown: md, resolveEmbed: (r) => (r === "a.png" ? "data:image/png;base64,AA" : null) }).html;
+  it("the caption callout is still parsed", () => {
+    const out = html("![[a.png]]\n> [!caption]\n> Schematic diagram");
+    expect(out).toContain('class="sd-callout sd-callout-caption"');
+    expect(out).toContain("Schematic diagram");
+  });
+  it("text right after an image line is still Markdown", () => {
+    expect(html("![[a.png]]\n**bold**")).toContain("<strong>bold</strong>");
+  });
+  it("an embed inside a sentence is untouched", () => {
+    expect(separateEmbedLines("Text <img class=\"sd-embed\" src=\"x\"> more\nnext")).toBe("Text <img class=\"sd-embed\" src=\"x\"> more\nnext");
   });
 });
