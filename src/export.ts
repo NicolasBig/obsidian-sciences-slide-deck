@@ -169,7 +169,7 @@ export function presentationCss(w: number, h: number): string {
     `.sdx-stage{position:fixed;left:50%;top:50%;width:${w}px;height:${h}px;transform:translate(-50%,-50%);}\n` +
     `.sdx-stage > .sd-slide{position:absolute !important;top:0;left:0;margin:0;}\n` +
     `.sdx-stage > .sd-slide:not(.sdx-on){display:none !important;}\n` +
-    `.sdx-mol-cover .sd-content,.sdx-mol-cover .sd-region{pointer-events:none;}.sdx-mol-cover .sd-region > *{pointer-events:auto;}\n` +
+    `:is(.sdx-mol-cover,.sd-slide:has(video.sd-cover-media)) :is(.sd-content,.sd-region){pointer-events:none;}:is(.sdx-mol-cover,.sd-slide:has(video.sd-cover-media)) .sd-region > *{pointer-events:auto;}\n` +
     `@media print{html,body{overflow:visible;height:auto;background:#fff;}.sdx-stage{position:static;transform:none;width:auto;height:auto;}` +
     `.sdx-stage > .sd-slide{position:relative !important;display:block !important;break-after:page;}}`
   );

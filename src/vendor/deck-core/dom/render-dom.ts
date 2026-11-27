@@ -172,13 +172,14 @@ export async function renderDeckToContainer(
     // through `wantsCover` so the built-in layout and the `cover` modifier reach it alike.
     const cover = wantsCover(slide);
     if (cover) {
-      const img = inner.querySelector<HTMLImageElement>("img:not(.sd-embed-sized)");
+      // Slide Deck HTML: a video can be the cover too (same element type, same attributes).
+      const img = inner.querySelector<HTMLElement>(":is(img,video):not(.sd-embed-sized)");
       if (img) {
-        const media = doc.createElement("img");
+        const media = doc.createElement(img.tagName.toLowerCase() === "video" ? "video" : "img");
+        // keep src, video options (controls, loop, muted…) and data-* (a molecule's data-mol…), so the
+        // export can still make it live; the layout classes are replaced by the cover class
+        for (const a of Array.from(img.attributes)) if (a.name !== "class" && a.name !== "style" && a.name !== "width" && a.name !== "height") media.setAttribute(a.name, a.value);
         media.className = "sd-cover-media";
-        media.setAttribute("src", img.getAttribute("src") ?? "");
-        // Slide Deck HTML: keep data-* (a molecule's data-mol…), so the export can still make it live.
-        for (const a of Array.from(img.attributes)) if (a.name.startsWith("data-")) media.setAttribute(a.name, a.value);
         const scrim = doc.createElement("div");
         scrim.className = "sd-cover-scrim";
         img.remove();
