@@ -163,7 +163,7 @@ export const STRUCTURE_CSS = `
 .sd-has-cover-cap:not(.sd-has-refs) > .sd-content{ height:calc(100% - var(--sd-cap-h,0px) - .5em); }
 /* Slide Deck HTML: figure captions (> [!caption]), placed by render-dom right under the painted figure. */
 .sd-caption{ position:absolute; z-index:3; font-size:var(--sd-caption-size,.55em); line-height:1.3; color:var(--sd-muted,inherit);
-  text-align:center; box-sizing:border-box; }
+  text-align:var(--sd-caption-align,left); box-sizing:border-box; }
 .sd-caption > *{ margin:0; }
 .sd-caption > * + *{ margin-top:.15em; }
 .sd-caption-overlay{ z-index:5; color:#FFFFFF; background:rgba(0,0,0,.55); padding:.3em .6em; text-align:left; }
@@ -172,6 +172,7 @@ export const STRUCTURE_CSS = `
 .sd-caption-inline{ display:block; position:static; width:0; min-width:100%; margin-top:.3em; }
 .sd-caption-orphan{ position:static; text-align:left; }
 /* Slide Deck HTML: an overfull slide laid out in a widened box (render-dom zoomOutToFill). */
+.sd-zoomed{ transform:scale(1) !important; }
 .sd-fit-zoom{ box-sizing:border-box; }
 .sd-missing-embed{ color:#8a4b00; border:2px dashed #8a4b00; padding:0 .3em; border-radius:4px; }
 

@@ -476,6 +476,13 @@ function roundToPixels(inner: HTMLElement): void {
   for (const e of [inner, ...Array.from(inner.querySelectorAll<HTMLElement>("*"))]) {
     if (e.closest("svg, .sd-mermaid, .katex")) continue;
     const cs = win.getComputedStyle(e);
+    // a word in another font (italic, bold, code) has other ascent/descent and stretches its line by a
+    // fraction of a pixel: in running text, an inline element takes no part in the line height
+    if (cs.display === "inline" && !e.closest(".katex, svg, .sd-mermaid") && !/^(IMG|VIDEO|SVG|BR)$/.test(e.tagName)) {
+      const pd = e.parentElement ? win.getComputedStyle(e.parentElement).display : "";
+      if (/^(block|list-item|table-cell|inline)$/.test(pd)) writes.push([e, "line-height", 0]);
+      continue;
+    }
     if (cs.display === "none" || cs.display.startsWith("inline") && cs.display !== "inline-block") continue;
     for (const p of holdsText(e) ? ["line-height", ...props] : props) {
       const v = cs.getPropertyValue(p);
@@ -557,7 +564,7 @@ function zoomOutToFill(inner: HTMLElement, height: number, fit: { scale: number;
     // Widening does not help (content that grows with the width, such as an image in the text
     // column): keep the plugin's own fit. A slide overflowing anyway keeps the widened layout at the
     // floor: its figure half and header at least stay in place.
-    if (fit.overflow || lo <= minScale) { inner.style.setProperty("transform", `scale(${lo})`); return { scale: lo, overflow: true }; }
+    if (fit.overflow || lo <= minScale) { applyZoom(inner, lo); return { scale: lo, overflow: true }; }
     for (const p of ["width", "height", "--sd-fit"]) inner.style.removeProperty(p);
     inner.classList.remove("sd-fit-zoom");
     return fit;
@@ -568,9 +575,25 @@ function zoomOutToFill(inner: HTMLElement, height: number, fit: { scale: number;
     const mid = (lo + hi) / 2;
     if (fits(mid)) lo = mid; else hi = mid;
   }
+  // ponytail: the scale goes down in 5 % steps, so slides of similar density share the exact same text
+  // size instead of 93.3 % here and 97.4 % there (a smaller scale always fits)
+  const step = Math.floor(lo * 20) / 20;
+  if (step >= minScale) lo = step;
   fits(lo);
-  inner.style.setProperty("transform", `scale(${lo})`);
+  applyZoom(inner, lo);
   return { scale: lo, overflow: false };
+}
+
+/** Slide Deck HTML: the widened layout is brought back to the slide's size with CSS `zoom`, not a
+ *  transform. A transform resamples the rendering: the header's bullet, text and band edges land a
+ *  fraction of a pixel differently on every slide (k depends on the amount of text). With `zoom` the
+ *  slide is laid out again at the final scale, so the header compensated by --sd-fit comes out on the
+ *  same whole pixels everywhere. The neutral transform keeps .sd-content the containing block of
+ *  absolutely placed children (captions). */
+function applyZoom(inner: HTMLElement, k: number): void {
+  inner.style.removeProperty("transform");
+  inner.classList.add("sd-zoomed"); // CSS: transform:scale(1)
+  inner.style.setProperty("zoom", String(k));
 }
 
 export async function buildIsolatedDeck(
