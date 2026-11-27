@@ -170,6 +170,7 @@ export async function renderDeckToContainer(
       box.appendChild(refs);
       box.classList.add("sd-has-refs");
     }
+    collectCaptions(doc, inner);
     // Multi-column: hoist a leading h1/h2 out of the first column so it spans all columns.
     if (slide.layout === "two-column" || slide.layout === "columns-3") {
       const firstRegion = inner.querySelector(".sd-region");
@@ -253,11 +254,16 @@ export async function renderDeckToContainer(
   // Fonts must be decoded before measuring (KaTeX glyph metrics shift scrollHeight).
   await doc.fonts.ready;
 
+  // Slide Deck HTML: images (data URLs) are decoded before measuring, otherwise a sized image (|250)
+  // still has no height and an overfull slide is not seen as overfull.
+  await Promise.all(Array.from(container.querySelectorAll("img")).map((i) => i.decode().catch(() => undefined)));
+
   // Pass 2 — measure the padded content area and bake one shared scale per slide.
   for (const { box, inner, slide, renderWarnings } of built) {
     // references band: reserve its height (CSS: .sd-has-refs > .sd-content) before measuring
     const refsEl = box.querySelector<HTMLElement>(":scope > .sd-refs");
     if (refsEl) box.style.setProperty("--sd-refs-h", `${Math.ceil(refsEl.getBoundingClientRect().height)}px`);
+    if (box.querySelector(".sd-caption-pending")) await reserveCaptions(box, inner);
     const contentHeight = inner.scrollHeight;
     const clientHeight = inner.clientHeight;
     // Natural content span = vertical extent of .sd-content's children. scrollHeight
@@ -283,6 +289,7 @@ export async function renderDeckToContainer(
     );
     inner.style.setProperty("transform", `scale(${fit.scale})`); // dynamic per-slide fit; origin is in .sd-content CSS
     if (fit.scale < 1) fit = zoomOutToFill(inner, clientHeight, fit);
+    if (box.querySelector(".sd-caption-pending")) placeCaptions(box, inner, fit.scale);
     const composable = slide.layout === "default" || slide.layout === "two-column" || slide.layout === "columns-3";
     if (composable && shouldCenterCompose(naturalHeight, clientHeight, fit)) {
       box.classList.add("sd-compose-center");
@@ -296,6 +303,158 @@ export async function renderDeckToContainer(
     warnings.push(...slideWarnings);
   }
   return warnings;
+}
+
+/** Slide Deck HTML: figure captions. A `> [!caption]` callout (also `legend`) becomes the caption of a
+ *  figure of the slide: `> [!caption] 2` the 2nd figure in note order, no number the figure just before
+ *  it in the note (else the first one). A sized image (`|250`) gets it in the text flow, right under it;
+ *  any other figure gets it laid out in pass 2, right under the painted image, the figure giving up the
+ *  caption's height. On a cover image or a panel image whose height the theme pins, the caption is a
+ *  band over the bottom of the image instead. With no figure on the slide it stays as a small paragraph. */
+const CAPTION_GAP = 6;
+function collectCaptions(doc: HostDocument, inner: HTMLElement): void {
+  const callouts = Array.from(inner.querySelectorAll<HTMLElement>(":is(.sd-callout-caption,.sd-callout-legend)"));
+  if (callouts.length === 0) return;
+  const figs = Array.from(inner.querySelectorAll<HTMLElement>(":is(img,video).sd-embed"));
+  figs.forEach((f, i) => f.setAttribute("data-fig", String(i + 1)));
+  for (const c of callouts) {
+    const label = c.querySelector(".sd-callout-label")?.textContent?.trim() ?? "";
+    const n = /^\d+$/.test(label) ? Number(label) : 0;
+    const before = figs.filter((f) => (f.compareDocumentPosition(c) & 4) !== 0); // 4 = c follows f
+    const target = n > 0 ? figs[n - 1] : before[before.length - 1] ?? figs[0];
+    const cap = doc.createElement("div");
+    cap.className = "sd-caption";
+    if (n === 0 && label && !/^(caption|legend)$/i.test(label)) {
+      const lead = doc.createElement("strong");
+      lead.textContent = `${label} `;
+      cap.appendChild(lead);
+    }
+    const body = c.querySelector(".sd-callout-body");
+    if (body) while (body.firstChild) cap.appendChild(body.firstChild);
+    if (!target) { cap.classList.add("sd-caption-orphan"); c.replaceWith(cap); continue; }
+    const region = c.parentElement;
+    c.remove();
+    if (region?.classList.contains("sd-region") && !region.textContent?.trim() && region.childElementCount === 0) region.remove();
+    cap.setAttribute("data-for", target.getAttribute("data-fig") ?? "");
+    if (target.classList.contains("sd-embed-sized")) {
+      // in the text flow, inside a paragraph: only phrasing elements survive the slide's HTML round trip
+      // (a <div> or <p> there is pushed out of the paragraph when the page is parsed again)
+      const wrap = doc.createElement("span");
+      wrap.className = "sd-fig-inline";
+      const inl = doc.createElement("span");
+      inl.className = "sd-caption sd-caption-inline";
+      inl.setAttribute("data-for", cap.getAttribute("data-for") ?? "");
+      Array.from(cap.childNodes).forEach((n, i) => {
+        if (i > 0 && n.nodeType === 1 && (n as HTMLElement).tagName === "P") inl.appendChild(doc.createElement("br"));
+        if (n.nodeType === 1 && (n as HTMLElement).tagName === "P") while (n.firstChild) inl.appendChild(n.firstChild);
+        else inl.appendChild(n);
+      });
+      target.replaceWith(wrap);
+      wrap.append(target, inl);
+    } else {
+      cap.classList.add("sd-caption-pending");
+      inner.appendChild(cap);
+    }
+  }
+}
+
+function captionFigure(box: HTMLElement, cap: HTMLElement): HTMLElement | null {
+  return box.querySelector<HTMLElement>(`:is(img,video)[data-fig="${cap.getAttribute("data-for") ?? ""}"]`);
+}
+
+/** Painted box of an image or video drawn with object-fit: contain (letterboxed inside its element). */
+function paintedRect(el: HTMLElement): { left: number; top: number; right: number; bottom: number; width: number; height: number } {
+  const r = el.getBoundingClientRect();
+  const win = el.ownerDocument.defaultView;
+  const fit = win ? win.getComputedStyle(el).objectFit : "";
+  let nw = 0;
+  let nh = 0;
+  if (el.tagName === "IMG") { const im = el as HTMLImageElement; nw = im.naturalWidth; nh = im.naturalHeight; }
+  else if (el.tagName === "VIDEO") {
+    const v = el as HTMLVideoElement;
+    nw = v.videoWidth; nh = v.videoHeight;
+    const ar = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(el.style.getPropertyValue("aspect-ratio"));
+    if ((!nw || !nh) && ar) { nw = Number(ar[1]); nh = Number(ar[2]); }
+  }
+  if (!nw || !nh || fit !== "contain") return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+  const k = Math.min(r.width / nw, r.height / nh);
+  const w = nw * k;
+  const h = nh * k;
+  const left = r.left + (r.width - w) / 2;
+  const top = r.top + (r.height - h) / 2;
+  return { left, top, right: left + w, bottom: top + h, width: w, height: h };
+}
+
+/** Pass 2, before the fit is measured: each figure gives up its caption's height. */
+async function reserveCaptions(box: HTMLElement, inner: HTMLElement): Promise<void> {
+  await Promise.all(Array.from(box.querySelectorAll("img")).map((i) => i.decode().catch(() => undefined)));
+  // a video's painted size needs its metadata (or the aspect ratio the loader probed)
+  await Promise.all(Array.from(box.querySelectorAll("video")).filter((v) => v.readyState < 1 && !v.style.getPropertyValue("aspect-ratio")).map((v) =>
+    new Promise<void>((res) => { const win = box.ownerDocument.defaultView; const t = win ? win.setTimeout(res, 3000) : undefined; v.addEventListener("loadedmetadata", () => { if (win && t !== undefined) win.clearTimeout(t); res(); }, { once: true }); })));
+  for (const cap of Array.from(box.querySelectorAll<HTMLElement>(".sd-caption-pending"))) {
+    const fig = captionFigure(box, cap);
+    if (!fig) { cap.classList.remove("sd-caption-pending"); cap.classList.add("sd-caption-orphan"); continue; }
+    if (!inner.contains(fig)) { // cover image: band over its bottom
+      cap.classList.add("sd-caption-overlay");
+      box.appendChild(cap);
+      const fw = fig.getBoundingClientRect().width;
+      if (fw > box.getBoundingClientRect().width * 0.9) { // full-slide cover: the text sits on it too, so it makes room
+        cap.style.setProperty("width", `${fw}px`);
+        box.style.setProperty("--sd-cap-h", `${Math.ceil(cap.getBoundingClientRect().height) + 2 * CAPTION_GAP}px`); // band + gaps
+        box.classList.add("sd-has-cover-cap");
+      }
+      continue;
+    }
+    const r = fig.getBoundingClientRect();
+    cap.style.setProperty("width", `${r.width}px`);
+    const room = Math.ceil(cap.getBoundingClientRect().height) + CAPTION_GAP;
+    fig.style.setProperty("height", `calc(100% - ${room}px)`);
+    // a theme that pins the figure's height (panel image) keeps it: caption over the image's bottom
+    if (Math.abs(fig.getBoundingClientRect().height - r.height) < 1 && room > 2) {
+      fig.style.removeProperty("height");
+      cap.classList.add("sd-caption-overlay");
+      box.appendChild(cap);
+    }
+  }
+}
+
+/** Pass 2, after the fit: put each caption right under its painted figure (in the content's own,
+ *  unscaled coordinates, so it scales with the content), or as a band over the bottom of a cover image. */
+function placeCaptions(box: HTMLElement, inner: HTMLElement, k: number): void {
+  const win = box.ownerDocument.defaultView;
+  const st = win?.getComputedStyle(inner);
+  const innerIsBlock = !!st && (st.transform !== "none" || st.position !== "static");
+  const bb = box.getBoundingClientRect();
+  for (const cap of Array.from(box.querySelectorAll<HTMLElement>(".sd-caption-pending"))) {
+    cap.classList.remove("sd-caption-pending");
+    const fig = captionFigure(box, cap);
+    if (!fig) continue;
+    const p = paintedRect(fig);
+    if (cap.classList.contains("sd-caption-overlay")) {
+      // never lower than the content area's bottom (footer and page number live below it), and above
+      // a references band that shares its width
+      const padB = win ? parseFloat(win.getComputedStyle(box).paddingBottom) || 0 : 0;
+      let bottom = Math.max(bb.bottom - p.bottom, padB);
+      const refs = box.querySelector<HTMLElement>(":scope > .sd-refs");
+      if (refs) { const rr = refs.getBoundingClientRect(); if (rr.right > p.left && rr.left < p.right) bottom = Math.max(bottom, bb.bottom - rr.top + CAPTION_GAP); }
+      cap.style.setProperty("left", `${p.left - bb.left}px`);
+      cap.style.setProperty("width", `${p.width}px`);
+      cap.style.setProperty("bottom", `${bottom}px`);
+      continue;
+    }
+    const fr = fig.getBoundingClientRect();
+    if (innerIsBlock) {
+      const ib = inner.getBoundingClientRect();
+      cap.style.setProperty("left", `${(fr.left - ib.left) / k}px`);
+      cap.style.setProperty("width", `${fr.width / k}px`);
+      cap.style.setProperty("top", `${(p.bottom - ib.top) / k + CAPTION_GAP}px`);
+    } else {
+      box.appendChild(cap);
+      cap.style.setProperty("left", `${fr.left - bb.left}px`);
+      cap.style.setProperty("width", `${fr.width}px`);
+      cap.style.setProperty("top", `${p.bottom - bb.top + CAPTION_GAP}px`);
+    }
+  }
 }
 
 /** Slide Deck HTML: shrink an overfull slide by zooming out, not by shrinking into the top-left
