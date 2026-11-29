@@ -1,10 +1,19 @@
 // src/core/directives.ts
 export interface DirectiveWarning { kind: string; message: string; }
-export interface DirectiveResult { layout: string; layoutExplicit: boolean; modifiers: string[]; regions: string[]; warnings: DirectiveWarning[]; }
+export interface DirectiveResult { layout: string; layoutExplicit: boolean; modifiers: string[]; regions: string[]; warnings: DirectiveWarning[]; zones?: ZoneKind[]; }
+
+/** Slide Deck HTML: shape of a zone of the `zones` layout. */
+export type ZoneKind = "col" | "cell";
 
 const FENCE_RE = /^\s*(```|~~~)/;
 const LAYOUT_RE = /^<!--\s*layout\s*:\s*([A-Za-z][A-Za-z0-9 -]*?)\s*-->$/i;
 const COLUMN_RE = /^<!--\s*column\s*-->$/i;
+/** Slide Deck HTML: zone markers. `colonne` opens a full-height zone, `quadrant` (or `cadran`, `cell`) a
+ *  half-height one; two quadrants in a row stack in one column. Any of them on a slide switches it to
+ *  the `zones` layout, where `<!-- column -->` is read as `colonne` too, and what comes before the
+ *  first marker is the slide header. */
+const ZONE_RE = /^<!--\s*(colonne|column|quadrant|cadran|cell)\s*-->$/i;
+const ZONE_ONLY_RE = /^<!--\s*(colonne|quadrant|cadran|cell)\s*-->$/i;
 const LAYOUT_LIKE = /^<!--\s*layout\b/i;
 const COLUMN_LIKE = /^<!--\s*column\b/i;
 /** Catches any <!--word:--> comment that looks directive-like but wasn't recognized. */
@@ -62,6 +71,8 @@ export function parseDirectives(slideMarkdown: string, knownModifiers?: readonly
   let fenceMarker = "";
   const regions: string[][] = [[]];
   const push = (line: string) => regions[regions.length - 1].push(line);
+  const zoneMode = hasZoneMarker(lines);
+  const zones: ZoneKind[] = [];
 
   for (const line of lines) {
     const fm = FENCE_RE.exec(line);
@@ -75,6 +86,8 @@ export function parseDirectives(slideMarkdown: string, knownModifiers?: readonly
     if (inFence) { push(line); continue; }
 
     const trimmed = line.trim();
+    const zm = zoneMode ? ZONE_RE.exec(trimmed) : null;
+    if (zm) { regions.push([]); zones.push(/^(colonne|column)$/i.test(zm[1]) ? "col" : "cell"); continue; }
     if (COLUMN_RE.test(trimmed)) { regions.push([]); continue; }
     const lm = LAYOUT_RE.exec(trimmed);
     if (lm) {
@@ -108,5 +121,17 @@ export function parseDirectives(slideMarkdown: string, knownModifiers?: readonly
   }
 
   const regionStrings = regions.map((r) => trimNewlines(r.join("\n")));
-  return { layout, layoutExplicit: layoutSet, modifiers, regions: regionStrings, warnings };
+  if (zoneMode && !layoutSet) return { layout: "zones", layoutExplicit: true, modifiers, regions: regionStrings, warnings, zones };
+  return { layout, layoutExplicit: layoutSet, modifiers, regions: regionStrings, warnings, ...(zoneMode ? { zones } : {}) };
+}
+
+/** Is there a `colonne` / `quadrant` marker outside code fences? */
+function hasZoneMarker(lines: string[]): boolean {
+  let fence = "";
+  for (const line of lines) {
+    const fm = FENCE_RE.exec(line);
+    if (fm) { if (!fence) fence = fm[1]; else if (fm[1] === fence) fence = ""; continue; }
+    if (!fence && ZONE_ONLY_RE.test(line.trim())) return true;
+  }
+  return false;
 }

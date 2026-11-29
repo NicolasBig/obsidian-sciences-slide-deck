@@ -1,4 +1,4 @@
-import { parseDirectives, type DirectiveWarning } from "./directives";
+import { parseDirectives, type DirectiveWarning, type ZoneKind } from "./directives";
 import { inferLayout } from "./infer-layout";
 
 export type Aspect = "16:9" | "4:3";
@@ -6,6 +6,8 @@ export interface DeckDirectives { theme: string; aspect: Aspect; minFontPx: numb
 export interface Slide {
   index: number; markdown: string; speakerNotes?: string; startLine: number;
   layout: string; modifiers: string[]; regions: string[]; directiveWarnings: DirectiveWarning[];
+  /** Slide Deck HTML: `zones` layout — shape of regions[1…] (regions[0] is the header). */
+  zones?: ZoneKind[];
 }
 export interface SlideDeck { directives: DeckDirectives; slides: Slide[]; }
 
@@ -76,6 +78,7 @@ export function parseDeck(source: string, defaults?: Partial<DeckDirectives>, op
       slides.push({
         index: slides.length, markdown: d.regions.join("\n"), startLine: slideStart,
         layout, modifiers: [...deckMods, ...d.modifiers], regions: d.regions, directiveWarnings: d.warnings,
+        ...(d.zones && d.layout === "zones" ? { zones: d.zones } : {}),
       });
     }
   };

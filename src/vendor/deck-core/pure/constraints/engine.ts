@@ -63,7 +63,7 @@ export function collectWarnings(slide: Slide, renderWarnings: SlideWarning[], fi
   // layout-unknown, one level down.
   if (known) {
     const expected = layoutFor(slide.layout).regions;
-    if (slide.regions.length !== expected) {
+    if (expected >= 0 && slide.regions.length !== expected) {
       at("region-count", `Layout ${slide.layout} expects ${expected} region(s), found ${slide.regions.length}.`);
     }
   }

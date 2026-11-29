@@ -8,6 +8,7 @@ import { deckCss } from "../pure/deck-css";
 import { geometryFor } from "../pure/geometry";
 import { resolveTheme, mermaidConfig, type ThemeRegistry } from "../pure/presets";
 import { wantsCover, type SlideDeck } from "../pure/slide-model";
+import type { ZoneKind } from "../pure/directives";
 import { createIsolatedDeckIframe } from "./iframe-host";
 import { mermaidVarsFromDocument } from "./theme-tokens";
 
@@ -145,14 +146,29 @@ export async function renderDeckToContainer(
     inner.className = "sd-content";
     box.appendChild(inner);
     const renderWarnings: SlideWarning[] = [];
-    for (const region of slide.regions) {
+    const zonePlaces = slide.zones ? placeZones(slide.zones) : null;
+    slide.regions.forEach((region, i) => {
       const r = renderMarkdown({ markdown: region, resolveEmbed, headingShift });
       const regionEl = doc.createElement("div");
       regionEl.className = "sd-region";
       setHtml(regionEl, r.html); // self-generated controlled core HTML (parsed, not innerHTML)
-      inner.appendChild(regionEl);
       renderWarnings.push(...r.warnings);
-    }
+      if (zonePlaces) {
+        // zones: regions[0] is the header (dropped when empty), the others go to their grid cell
+        if (i === 0) {
+          if (!region.trim()) return;
+          regionEl.classList.add("sd-region-title");
+        } else {
+          const z = zonePlaces.cells[i - 1];
+          const row0 = slide.regions[0].trim() ? 2 : 1;
+          regionEl.classList.add("sd-zone", z.half === 0 ? "sd-zone-col" : "sd-zone-cell");
+          regionEl.style.setProperty("grid-column", String(z.col + 1));
+          regionEl.style.setProperty("grid-row", z.half === 0 ? `${row0} / span 2` : String(row0 + z.half - 1));
+        }
+      }
+      inner.appendChild(regionEl);
+    });
+    if (zonePlaces) inner.style.setProperty("--sd-zone-cols", String(zonePlaces.cols));
     // Slide Deck HTML: references. A `> [!ref]` callout (also `refs`, `cite`, `source`) anywhere on
     // the slide moves to one band at the bottom of the content area, the same place on every slide;
     // pass 2 shrinks the content area by its height, so text, columns and figures make room for it.
@@ -305,6 +321,22 @@ export async function renderDeckToContainer(
     warnings.push(...slideWarnings);
   }
   return warnings;
+}
+
+/** Slide Deck HTML: `zones` layout. Columns are filled left to right: a `colonne` takes a whole column
+ *  (half 0); a `quadrant` opens a column at the top (half 1) and the next quadrant, if it follows
+ *  directly, goes under it (half 2). */
+export function placeZones(kinds: readonly ZoneKind[]): { cols: number; cells: { col: number; half: 0 | 1 | 2 }[] } {
+  const cells: { col: number; half: 0 | 1 | 2 }[] = [];
+  let cols = 0;
+  let open = -1; // column whose bottom half is still free
+  for (const k of kinds) {
+    if (k === "cell" && open >= 0) { cells.push({ col: open, half: 2 }); open = -1; continue; }
+    if (k === "cell") { cells.push({ col: cols, half: 1 }); open = cols; }
+    else { cells.push({ col: cols, half: 0 }); open = -1; }
+    cols++;
+  }
+  return { cols: Math.max(cols, 1), cells };
 }
 
 /** Slide Deck HTML: figure captions. A `> [!caption]` callout (also `legend`) becomes the caption of a

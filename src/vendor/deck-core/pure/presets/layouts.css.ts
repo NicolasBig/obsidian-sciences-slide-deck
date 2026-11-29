@@ -14,6 +14,8 @@ export const LAYOUTS: Record<string, LayoutSpec> = {
   agenda: { id: "agenda", regions: 1 },
   threads: { id: "threads", regions: 1 },
   closing: { id: "closing", regions: 1 },
+  // Slide Deck HTML: colonne / quadrant markers; any number of regions
+  zones: { id: "zones", regions: -1 },
 };
 
 /** TOTAL — unknown layout id falls back to default. */
@@ -30,6 +32,13 @@ export const LAYOUTS_CSS = `
 .sd-layout-columns-3 .sd-content{ display:grid; grid-template-columns:repeat(3,1fr); gap:var(--sd-space-m,1em); align-content:start; }
 .sd-layout-two-column .sd-region-title,
 .sd-layout-columns-3 .sd-region-title{ grid-column:1/-1; }
+
+/* Slide Deck HTML: zones — header on top, then full-height columns and half-height quadrants placed
+   by render-dom (grid-column / grid-row on each zone, --sd-zone-cols on the content) */
+.sd-slide.sd-layout-zones > .sd-content{ display:grid; grid-template-columns:repeat(var(--sd-zone-cols,2), minmax(0,1fr));
+  grid-template-rows:auto minmax(0,1fr) minmax(0,1fr) !important; column-gap:var(--sd-zone-gap-x,var(--sd-space-l,1.5em)); row-gap:var(--sd-zone-gap-y,var(--sd-space-m,1em)); }
+.sd-layout-zones > .sd-content > .sd-region-title{ grid-column:1/-1; grid-row:1; }
+.sd-layout-zones > .sd-content > .sd-zone{ min-height:0; }
 
 /* ── Hero/divider templates. Axiom 2: center the BLOCK, never the line —
    headings/paragraphs may center; lists/code/callouts stay start-aligned and
