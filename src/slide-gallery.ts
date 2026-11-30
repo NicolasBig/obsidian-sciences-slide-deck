@@ -7,7 +7,7 @@ import { PREVIEW_CHROME_CSS } from "./vendor/deck-core/dom/chrome-css";
 import { withHostFonts } from "./export";
 import { parseDeck } from "./vendor/deck-core/pure/slide-model";
 import type { ThemeRegistry } from "./vendor/deck-core/pure/presets";
-import { slideInsertion, templatesFor, TEMPLATE_IMAGE, type SlideTemplate, type TemplateLang } from "./slide-templates";
+import { layoutCode, slideInsertion, templatesFor, TEMPLATE_IMAGE, type SlideTemplate, type TemplateLang } from "./slide-templates";
 
 /** French when Obsidian is in French, English otherwise (the rest of the plugin speaks en/de). */
 export function galleryLang(): TemplateLang {
@@ -23,6 +23,7 @@ const TEXT: Record<TemplateLang, Record<string, string>> = {
     noNote: "Ouvrez la note en mode édition pour insérer une diapositive.",
     inserted: "Diapositive « {0} » insérée.",
     image: "Image",
+    noLayout: "pas de ligne layout : titre et texte",
   },
   en: {
     button: "Add a slide",
@@ -32,6 +33,7 @@ const TEXT: Record<TemplateLang, Record<string, string>> = {
     noNote: "Open the note in edit mode to insert a slide.",
     inserted: "Slide « {0} » inserted.",
     image: "Image",
+    noLayout: "no layout line: title and text",
   },
 };
 
@@ -49,6 +51,11 @@ const GALLERY_CSS = `
 .sdx-tile { cursor: pointer; }
 .sdx-tile::before { content: attr(data-name); }
 .sdx-tile:hover .sd-slide { outline-color: #7a5af8; outline-width: calc(var(--sdx-hair, 4px) * 4); }
+/* the line to write for this layout, under the thumbnail */
+.sdx-code { width: var(--sd-w, 1280px); box-sizing: border-box; margin-top: calc(var(--sdx-label, 40px) * .5);
+  padding: calc(var(--sdx-label, 40px) * .3) calc(var(--sdx-label, 40px) * .5); border-radius: calc(var(--sdx-label, 40px) * .3);
+  font: 500 var(--sdx-label, 40px)/1.35 "SF Mono", Menlo, Consolas, monospace; color: #3a3a3a; background: #eeeeee; white-space: pre-wrap; }
+.sdx-code-none { font-family: system-ui, sans-serif; font-style: italic; color: #6b6b6b; }
 `;
 
 class SlideGalleryModal extends Modal {
@@ -72,7 +79,11 @@ class SlideGalleryModal extends Modal {
     const doc = this.contentEl.ownerDocument;
     const { slidesHtml, css } = await buildIsolatedDeck(doc, deck, (ref) => (ref === TEMPLATE_IMAGE ? img : null), this.opts.registry, withHostFonts(doc, this.opts.customCss));
     const attr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-    const tiles = slidesHtml.map((h, i) => `<div class="sdx-tile" data-i="${i}" data-name="${attr(templates[i]?.name[lang] ?? "")}">${h}</div>`).join("");
+    const code = (i: number) => {
+      const c = templates[i] ? layoutCode(templates[i].md[lang]) : null;
+      return c ? `<div class="sdx-code">${attr(c)}</div>` : `<div class="sdx-code sdx-code-none">${attr(galleryText("noLayout"))}</div>`;
+    };
+    const tiles = slidesHtml.map((h, i) => `<div class="sdx-tile" data-i="${i}" data-name="${attr(templates[i]?.name[lang] ?? "")}">${h}${code(i)}</div>`).join("");
     // ponytail: 3 columns of fixed width; a resize observer if the modal ever becomes resizable
     const cols = 3, slideW = 1280, gap = 12;
     const avail = Math.max(300, host.clientWidth || 840);

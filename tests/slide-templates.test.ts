@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slideInsertion, templatesFor, SLIDE_TEMPLATES } from "../src/slide-templates";
+import { slideInsertion, templatesFor, SLIDE_TEMPLATES, layoutCode } from "../src/slide-templates";
 import { parseDeck } from "../src/vendor/deck-core/pure/slide-model";
 
 // Slide Deck HTML: the "+" gallery inserts a template as a slide of its own, after the cursor's slide.
@@ -42,5 +42,13 @@ describe("templates", () => {
   it("chapter only for upc", () => {
     expect(templatesFor("upc").some((t) => t.id === "chapter")).toBe(true);
     expect(templatesFor("ijm").some((t) => t.id === "chapter")).toBe(false);
+  });
+});
+
+describe("layout code under the thumbnails", () => {
+  it("is the layout line, the zone markers, or nothing", () => {
+    expect(layoutCode("<!-- layout: image-right -->\n# T")).toBe("<!-- layout: image-right -->");
+    expect(layoutCode("# T\n\n<!-- colonne -->\nA\n<!-- quadrant -->\nB")).toBe("<!-- colonne --> <!-- quadrant -->");
+    expect(layoutCode("# T\n\n- a")).toBeNull();
   });
 });

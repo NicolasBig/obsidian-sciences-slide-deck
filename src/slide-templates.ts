@@ -198,3 +198,13 @@ export function slideInsertion(lines: string[], cursorLine: number, md: string):
   // the cursor is on the last slide: append at the end
   return atEnd(`${(lines[lastLine] ?? "").trim() ? "\n\n" : "\n"}---\n\n${md}\n`);
 }
+
+/** What a newcomer has to write to get this layout: the `<!-- layout: … -->` line, the zone markers in
+ *  order, or nothing (`null`: a slide without a layout line). Shown under the gallery thumbnails. */
+export function layoutCode(md: string): string | null {
+  const lines = md.split("\n").map((l) => l.trim());
+  const layout = lines.find((l) => /^<!--\s*layout\s*:/i.test(l));
+  if (layout) return layout;
+  const zones = lines.filter((l) => /^<!--\s*(colonne|column|quadrant|cadran|cell)\s*-->$/i.test(l));
+  return zones.length > 0 ? zones.join(" ") : null;
+}
