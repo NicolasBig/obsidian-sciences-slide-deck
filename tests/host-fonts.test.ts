@@ -75,11 +75,11 @@ describe("jeder Aufruf von buildIsolatedDeck im Plugin geht durch withHostFonts"
     return [...text.matchAll(/\bbuildIsolatedDeck\(([^;]*)\);/g)].map((m) => ({ f, args: m[1] }));
   });
 
-  it("findet die vier Aufrufe (Vorschau, PNG, PDF, HTML)", () => {
-    expect(calls.map((c) => c.f.split("/").pop()).sort()).toEqual(["export.ts", "export.ts", "export.ts", "preview-view.ts"]);
+  it("findet die fünf Aufrufe (Vorschau, PNG, PDF, HTML, Galerie)", () => {
+    expect(calls.map((c) => c.f.split("/").pop()).sort()).toEqual(["export.ts", "export.ts", "export.ts", "preview-view.ts", "slide-gallery.ts"]);
   });
 
-  it.each(["export.ts", "preview-view.ts"])("%s", (name) => {
+  it.each(["export.ts", "preview-view.ts", "slide-gallery.ts"])("%s", (name) => {
     for (const c of calls.filter((x) => x.f.endsWith(name))) expect(c.args).toMatch(/withHostFonts\(/);
   });
 });

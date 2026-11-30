@@ -1,4 +1,5 @@
-import { Plugin, getLanguage, TFile, TAbstractFile, Notice, normalizePath } from "obsidian";
+import { Plugin, getLanguage, TFile, TAbstractFile, Notice, normalizePath, MarkdownView } from "obsidian";
+import { galleryText, openSlideGallery } from "./slide-gallery";
 import { exportPdf, exportImages, exportHtml } from "./export";
 import { setMoleculeLibrary } from "./molecule";
 import { SlideDeckHubView, VIEW_TYPE_HUB } from "./hub-view";
@@ -87,6 +88,16 @@ export default class SlideDeckPlugin extends Plugin {
       editorCallback: (editor) => insertImageSlot(this.app, editor),
     });
     this.addCommand({ id: "generate-deck", name: t("cmd.generateDeck"), callback: () => void this.activateGenerateView() });
+    // Slide Deck HTML: gallery of ready-made slides (also the "+" button of the preview)
+    this.addCommand({
+      id: "insert-slide", name: galleryText("command"),
+      editorCallback: (_editor, ctx) => {
+        const view = ctx instanceof MarkdownView ? ctx : null;
+        const raw: unknown = view?.file ? this.app.metadataCache.getFileCache(view.file)?.frontmatter?.theme : undefined;
+        const theme = this.themeStore.resolve(typeof raw === "string" ? raw : this.settings.defaultTheme).key;
+        openSlideGallery(this.app, view, { theme, registry: this.themeStore.getMap(), customCss: this.settings.customCss, after: () => void this.refreshActivePreview() });
+      },
+    });
 
     // Refresh the registry when a .css under the themes folder is added/removed/renamed.
     // Leerer Themes-Ordner heißt „kein Ordner“ (Standard von isInFolder), wie vorher mit startsWith.

@@ -551,3 +551,9 @@ button.okit-hub-more.is-hidden { display: none; }
 .okit-model-bar-status { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; white-space: nowrap; }
 
 .okit-print-host { position: fixed; left: -10000px; top: 0; width: 794px; height: 1123px; }
+
+/* Slide Deck HTML: "+" gallery of ready-made slides */
+.sd-gallery-modal { width: min(920px, 92vw); }
+.sd-gallery-hint { margin: 0 0 12px; color: var(--text-muted); }
+.sd-gallery-host { max-height: 70vh; overflow-y: auto; overflow-x: hidden; }
+.sd-gallery-iframe { border: 0; display: block; }

@@ -8,6 +8,7 @@ import { setNoteTheme } from "./frontmatter-writer";
 import { activeDoc, activeWin } from "./dom-safe";
 import { geometryFor } from "./vendor/deck-core/pure/geometry";
 import { t } from "./i18n";
+import { editorViewFor, galleryText, openSlideGallery } from "./slide-gallery";
 import type { SlideDeck } from "./vendor/deck-core/pure/slide-model";
 import type SlideDeckPlugin from "./main";
 import type { HubPanel } from "./vendor/kit-obsidian/hub";
@@ -80,6 +81,13 @@ export class PreviewPanel implements HubPanel<HubTabId> {
       b.createSpan({ text: label });
       b.addEventListener("click", onClick);
     };
+
+    // --- Slide Deck HTML: "+" gallery of ready-made slides, inserted after the cursor's slide ---
+    const addRow = bar.createDiv({ cls: "sd-tb-row sd-tb-add-row" });
+    mkBtn(addRow, "plus", galleryText("button"), () => openSlideGallery(this.plugin.app, editorViewFor(this.plugin.app, this.currentFile), {
+      theme: this.effectiveTheme, registry: this.plugin.themeStore.getMap(), customCss: this.plugin.settings.customCss,
+      after: () => void this.refresh(),
+    }));
 
     // --- Theme section: label + select (primary) + icon-only refresh ---
     const themeRow = bar.createDiv({ cls: "sd-tb-row sd-tb-theme-row" });
