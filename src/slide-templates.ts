@@ -50,6 +50,15 @@ export const SLIDE_TEMPLATES: SlideTemplate[] = [
     },
   },
   {
+    id: "labels",
+    themes: ["upc"],
+    name: { fr: "Points avec étiquettes", en: "Points with labels" },
+    md: {
+      fr: `<!-- layout: default labels -->\n# Titre de la diapo\n\n- **Objectif** Votre texte\n- **Modèle** Votre texte\n- **Mesure** Votre texte`,
+      en: `<!-- layout: default labels -->\n# Title of the slide\n\n- **Aim** Your text\n- **Model** Your text\n- **Readout** Your text`,
+    },
+  },
+  {
     id: "two-column",
     name: { fr: "Deux colonnes", en: "Two columns" },
     md: {
@@ -82,6 +91,22 @@ export const SLIDE_TEMPLATES: SlideTemplate[] = [
     },
   },
   {
+    id: "quad",
+    name: { fr: "Quatre zones (quad)", en: "Four zones (quad)" },
+    md: {
+      fr: `<!-- layout: quad -->\n# Titre de la diapo\n\n- Votre texte\n\n<!-- column -->\n\n${IMG}\n\n<!-- column -->\n\n${IMG}\n\n<!-- column -->\n\n- Votre texte`,
+      en: `<!-- layout: quad -->\n# Title of the slide\n\n- Your text\n\n<!-- column -->\n\n${IMG}\n\n<!-- column -->\n\n${IMG}\n\n<!-- column -->\n\n- Your text`,
+    },
+  },
+  {
+    id: "quad-fill",
+    name: { fr: "Quatre images bord à bord", en: "Four images edge to edge" },
+    md: {
+      fr: `<!-- layout: quad fill -->\n${IMG}\n\n<!-- column -->\n\n${IMG}\n\n<!-- column -->\n\n${IMG}\n\n<!-- column -->\n\n${IMG}`,
+      en: `<!-- layout: quad fill -->\n${IMG}\n\n<!-- column -->\n\n${IMG}\n\n<!-- column -->\n\n${IMG}\n\n<!-- column -->\n\n${IMG}`,
+    },
+  },
+  {
     id: "image-right",
     name: { fr: "Image à droite", en: "Image on the right" },
     md: {
@@ -103,6 +128,14 @@ export const SLIDE_TEMPLATES: SlideTemplate[] = [
     md: {
       fr: `<!-- layout: image-right cover -->\n# Titre de la diapo\n\n- L'image remplit la moitié droite, bord à bord\n\n${IMG}`,
       en: `<!-- layout: image-right cover -->\n# Title of the slide\n\n- The image fills the right half, edge to edge\n\n${IMG}`,
+    },
+  },
+  {
+    id: "image-left-cover",
+    name: { fr: "Grande image à gauche", en: "Big image on the left" },
+    md: {
+      fr: `<!-- layout: image-left cover -->\n# Titre de la diapo\n\n- L'image remplit la moitié gauche, bord à bord\n\n${IMG}`,
+      en: `<!-- layout: image-left cover -->\n# Title of the slide\n\n- The image fills the left half, edge to edge\n\n${IMG}`,
     },
   },
   {
@@ -159,6 +192,22 @@ export const SLIDE_TEMPLATES: SlideTemplate[] = [
     md: {
       fr: `<!-- layout: closing -->\n## Questions\n\n# Merci !\n\n- **Email** prenom.nom@exemple.fr\n- **Équipe** Nom de l'équipe\n\n${IMG}`,
       en: `<!-- layout: closing -->\n## Questions\n\n# Thank you!\n\n- **Email** first.last@example.org\n- **Team** Team name\n\n${IMG}`,
+    },
+  },
+  {
+    id: "closing-cols",
+    name: { fr: "Fin en colonnes", en: "Closing in columns" },
+    md: {
+      fr: `<!-- layout: closing-cols -->\n# Personnes impliquées\n\n## Merci\n\n<!-- column -->\n\n### Équipe\n\n${IMG}\n\n- Personne 1\n- Personne 2\n\n<!-- column -->\n\n### Partenaires\n\n- Plateforme\n\n### Financements\n\n- Financeur`,
+      en: `<!-- layout: closing-cols -->\n# People involved\n\n## Thank you\n\n<!-- column -->\n\n### Team\n\n${IMG}\n\n- Person 1\n- Person 2\n\n<!-- column -->\n\n### Partners\n\n- Facility\n\n### Funding\n\n- Funder`,
+    },
+  },
+  {
+    id: "closing-mirror",
+    name: { fr: "Fin en miroir", en: "Closing mirror" },
+    md: {
+      fr: `<!-- layout: closing-mirror -->\n## Personnes impliquées\n\n# Merci !\n\n![[${TEMPLATE_IMAGE}|376]]\n\n+ Personne 1\n+ Personne 2\n\n<!-- column -->\n\n### Équipe 1\n\n- Personne 1\n- Personne 2\n\n<!-- column -->\n\n### Financements\n\n- Financeur`,
+      en: `<!-- layout: closing-mirror -->\n## People involved\n\n# Thank you!\n\n![[${TEMPLATE_IMAGE}|376]]\n\n+ Person 1\n+ Person 2\n\n<!-- column -->\n\n### Lab 1\n\n- Person 1\n- Person 2\n\n<!-- column -->\n\n### Funding\n\n- Funder`,
     },
   },
 ];
