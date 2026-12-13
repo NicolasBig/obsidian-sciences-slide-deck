@@ -50,7 +50,7 @@ Diese drei stammen aus den Folien-Spezimen von Traces. Jedes nimmt einen `# Tite
 
 ## Überschriftsebenen
 
-Der Folientitel ist die `#`-Überschrift; die `##` darüber oder darunter ist der Kicker (Eyebrow). Beginnen deine Notizen bei `##` (etwa weil ein Obsidian-Linter den Notiztitel als `#` behält), wird ein Deck **ohne jede `#`-Überschrift** eine Ebene höher gelesen: `##` ist der Titel, `###` der Kicker. Das gilt für das ganze Deck: eine einzige `#` irgendwo (etwa `# Danke` auf der letzten Folie) lässt überall die bisherige Lesart gelten, damit ein gemischtes Deck nicht zur Hälfte verrutscht. Beispiel: `docs/themes/h2-deck.md`.
+Der Folientitel ist die `#`-Überschrift; die `##` darüber oder darunter ist der Kicker (Eyebrow). Beginnen deine Notizen bei `##` (etwa weil ein Obsidian-Linter den Notiztitel als `#` behält), wird ein Deck **ohne jede `#`-Überschrift** eine Ebene höher gelesen: `##` ist der Titel, `###` der Kicker. Das gilt für das ganze Deck: eine einzige `#` irgendwo (etwa `# Danke` auf der letzten Folie) lässt überall die bisherige Lesart gelten, damit ein gemischtes Deck nicht zur Hälfte verrutscht. Beispiel: [`docs/themes/h2-deck.md`](themes/h2-deck.md).
 
 ## Bilder und ihre Größe
 

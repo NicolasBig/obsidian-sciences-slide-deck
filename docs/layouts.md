@@ -50,7 +50,7 @@ These three come from the Traces slide specimens. Each takes a `# Title` and a `
 
 ## Heading levels
 
-The slide title is the `#` heading; the `##` above or below it is the kicker (eyebrow). If your notes begin at `##` (an Obsidian linter that keeps a note's own title as `#`, say) a deck **without any `#` heading** is read one level up: `##` is the title, `###` the kicker. This is decided for the whole deck: one `#` anywhere (such as `# Thanks` on the last slide) keeps the plain reading everywhere, so a mixed deck does not shift half of its slides. Example: `docs/themes/h2-deck.md`.
+The slide title is the `#` heading; the `##` above or below it is the kicker (eyebrow). If your notes begin at `##` (an Obsidian linter that keeps a note's own title as `#`, say) a deck **without any `#` heading** is read one level up: `##` is the title, `###` the kicker. This is decided for the whole deck: one `#` anywhere (such as `# Thanks` on the last slide) keeps the plain reading everywhere, so a mixed deck does not shift half of its slides. Example: [`docs/themes/h2-deck.md`](themes/h2-deck.md).
 
 ## Images and their size
 
