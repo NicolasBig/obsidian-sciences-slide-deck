@@ -98,7 +98,9 @@ Der erste Lauf nach der Profilanlage ist ein Aufwärmlauf. Verbindliche Regeln z
 | D1 | Bilder-Export schreibt die volle Serie | PNG-Dateien > 1 KB im Export-Ordner, Zahl gegen die Folienzahl |
 | D2 | Modifier-Klasse überlebt den Export | `customCss` färbt `.sd-mod-sand` in eine Probe-Farbe, die kein Theme trägt; Pixel am linken Rand des PNG von Folie 4 des Regressions-Decks = Probe, das der Nachbarfolie ≠ Probe. Gelesen aus den geschriebenen Dateien (adapter → ImageBitmap), nicht aus dem Export-iframe |
 | PD2 | Desktop-PDF ohne Druckdialog | `plugin.exportPdf()` schreibt `<Export-Ordner>/<Notiz>.pdf`; gemessen am Byte-Strom: `%PDF`, `/Count` = Folienzahl, `/MediaBox` aller Seiten 960×540 pt (Canvas 1280×720 px × 0,75), Producer `Skia/PDF`. Mit `SMOKE_PDF_DIR` (ohne `focus`-Lock) oder `SMOKE_SHOT_DIR` wird das PDF abgelegt und mit `pdftoppm` zu PNG gerendert, die Seiten sieht man selbst an |
-| PD1 | Mobiler PDF-Export: die lose Datei führt kein Skript aus | `plugin.exportPdf({ mobile: true })` (der mobile Zweig ist auf dem Desktop nicht anwählbar: `app.emulateMobile` ändert `Platform.isDesktopApp` nicht) schreibt die HTML-Datei nach `.slide-deck-export/` (nichts in den sichtbaren Export-Ordner), `openWithDefaultApp` ist ersetzt. Die Notiz trägt `<script>`, `<img onerror>`, `<a href="javascript:">` und ein `<iframe srcdoc>`; die Datei wird in einen Rahmen **ohne** `sandbox` geladen. **Gegenprobe im Punkt:** dieselbe Datei ohne das Policy-`meta` lässt alle vier Muster laufen (Marken), mit Policy keins; `data:`-Bild, KaTeX-Formel und Mermaid-SVG stehen; ein `http:`-Bild wird gesperrt, ein `https:`-Bild nicht. Mit `SMOKE_SHOT_DIR` zwei Bilder (je Folie) |
+| PD1 | Mobiler PDF-Export: Raster-PDF | `plugin.exportPdf({ mobile: true })` (der mobile Zweig ist auf dem Desktop nicht anwählbar: `app.emulateMobile` ändert `Platform.isDesktopApp` nicht) schreibt `.slide-deck-export/<Notiz>.pdf` (nichts in den sichtbaren Export-Ordner, keine HTML-Datei), `openWithDefaultApp` ist ersetzt. Zwei Seiten, MediaBox 960×540, je Seite ein JPEG mit mehr als zwei Farbstufen; kein Skript aus der Notiz setzt eine Marke. Mit `SMOKE_SHOT_DIR` die Seitenbilder zum Ansehen. Am Gerät ungemessen |
+| PS1 | Platzhalter des Pseudonymizers | Fake der API v1 im Plugin-Register: die Vorschau zeigt bei „Klartext zeigen“ den Klartext, sonst den Platzhalter; die Notiz bleibt byte-gleich |
+| BE1 | Bildplatz einfügen | der Dialog (`pickItem` des Kits) zeigt sechs Funktionen mit zweiter Zeile, Enter schreibt den `slide-image`-Block |
 
 **A8 und D2 fahren gegen `docs/themes/regression-deck.md`.** Der Treiber schreibt den Prüfling zur Laufzeit als `Regression deck.md` in den Vault und räumt ihn danach in den Papierkorb (`--keep` lässt ihn liegen). Bewusst keine zweite Kopie im Fixture: der Prüfling hat eine Quelle, und die Gegenprobe soll die Quelle treffen, nicht einen Stand von gestern.
 
@@ -149,7 +151,7 @@ N2b legt deshalb vor jeder Messung einen synthetischen, eindeutig wiedererkennba
 ## Hand-Runde (bewusst nicht automatisiert)
 
 - **PDF-Export (Desktop):** seit Welle 33 ohne Systemdialog (Kit-Druckmodul), PD2 misst ihn. Nur der Rückfall auf `contentWindow.print()` (Druckdialog, modal) bleibt Handarbeit.
-- **PDF-Export (Mobile):** schreibt HTML nach `.slide-deck-export/` und übergibt an das Teilen-Blatt, sonst `openWithDefaultApp`. Das Öffnen und Drucken auf dem Gerät braucht ein Gerät; die Datei selbst (Policy, Inhalt) misst PD1.
+- **PDF-Export (Mobile):** rastert die Folien, schreibt ein PDF nach `.slide-deck-export/` und übergibt es an das Teilen-Blatt, sonst `openWithDefaultApp`. Das Öffnen auf dem Gerät braucht ein Gerät; die Datei selbst misst PD1.
 - **Ästhetik:** Ränder, Zeilenfall, Kontrast — „sieht gut aus" ist kein Prüfpunkt. Dafür sind `npm run visual-smoke` und `docs/themes/regression-deck.md` da.
 
 ## Durchläufe

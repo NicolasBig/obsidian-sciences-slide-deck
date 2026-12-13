@@ -265,9 +265,14 @@ const CX1_NAME = "CX1 Kontextgrenze bei Claude: die Grenze kommt aus /v1/models 
 const TR1_NAME = "TR1 Der Einstellungs-Tab baut bei jedem Oeffnen neu auf (der Haken von installTabRefreshOnOpen bleibt nach hide() stehen): je Oeffnen mindestens ein Aufbau";
 const DT1_NAME = "DT1 Denk-Test: bei einem Claude-Endpunkt steht die Zeile nicht im Tab, auch nicht nach einem Wechsel im geoeffneten Tab (Gegenprobe: ohne Manager steht sie da)";
 
-/** PD1 — der mobile PDF-Export (lose HTML-Datei im versteckten Ordner `.slide-deck-export`). Name hier, weil ihn die Soll-Liste und der Punkt teilen. */
-const PD1_NAME = "PD1 Mobiler PDF-Export: die lose Datei fuehrt kein Skript aus (Gegenprobe: ohne Policy laufen alle vier Muster), Bild, Formel und Diagramm bleiben";
+/** PD1 — der mobile PDF-Export (Raster-PDF im versteckten Ordner `.slide-deck-export`). Name hier, weil ihn die Soll-Liste und der Punkt teilen. */
+const PD1_NAME = "PD1 Mobiler PDF-Export: ein Raster-PDF mit einer Seite je Folie im versteckten Ordner, keine HTML-Datei, kein Skript aus der Notiz laeuft";
 const PD1_NOTE = "smoke-pd1.md";
+/** PS1 — Platzhalter des Pseudonymizers in Vorschau (ein Fake der API v1 im Plugin-Register; das Plugin selbst ist nicht installiert). */
+const PS1_NAME = "PS1 Pseudonymizer: die Vorschau zeigt Klartext bei \"Klartext zeigen\", Platzhalter sonst; die Notiz bleibt unveraendert";
+const PS1_NOTE = "smoke-ps1.md";
+/** BE1 — der Auswahl-Dialog von „Bildplatz einfuegen“ (`pickItem` des Kits). */
+const BE1_NAME = "BE1 Bildplatz einfuegen: sechs Funktionen mit zweiter Zeile, die Wahl schreibt den Block";
 /** PD2 — der Desktop-PDF-Export ueber das Kit-Druckmodul (`printHtmlToPdf`, `<webview>`): Datei ohne Dialog, eine Seite je Folie, Seitengroesse = Canvas. */
 const PD2_NAME = `PD2 Desktop-PDF ohne Druckdialog: ${DECK_SLIDES} Seiten, Seitengroesse = Canvas 1280x720 px (960x540 pt), Chromium-Erzeuger`;
 /** Rotes PNG (160x90) als data:-URI. markdown-it laesst als `data:`-Bild nur gif/png/jpeg/webp durch, kein SVG:
@@ -357,6 +362,8 @@ const ABSCHNITT_PUNKTE: Record<string, readonly string[]> = {
     `D1 Bilder-Export schreibt ${DECK_SLIDES} PNG in den Export-Ordner`,
     `D2 Modifier-Klasse ueberlebt den Export (Folie ${REGRESSION_MOD_SLIDE + 1} traegt die Probe-Farbe im PNG)`,
     PD1_NAME,
+    PS1_NAME,
+    BE1_NAME,
   ],
   bild: [
     "N1 Bildplatz rendert als .sd-image-slot",
@@ -1773,8 +1780,8 @@ const exportSektion: Section = {
     // PD1: der mobile Zweig ist auf dem Desktop nicht anwaehlbar (`app.emulateMobile` aendert `Platform.isDesktopApp`
     // nicht, gemessen 2026-10-25), also waehlt der Punkt ihn ueber `plugin.exportPdf({ mobile: true })` — dieselbe
     // Funktion, derselbe Schreibweg, nur die Weiche ist vorgegeben. `openWithDefaultApp` wird ersetzt (es wuerde den
-    // Browser des Rechners oeffnen) und danach entfernt. Die Datei laeuft dann in einem Rahmen OHNE sandbox: dort
-    // zaehlt allein die Policy. Gegenprobe im selben Punkt: dieselbe Datei ohne das meta laesst alle vier Muster laufen.
+    // Browser des Rechners oeffnen) und danach entfernt. Die Seitenbilder werden aus den PDF-Bytes geschnitten (JPEG je
+    // Seite), auf Einfarbigkeit geprueft und mit SMOKE_SHOT_DIR zum Ansehen abgelegt.
     await cdp.evaluate(`
       const pfad = ${JSON.stringify(PD1_NOTE)};
       const inhalt = ${JSON.stringify(PD1_MD)};
@@ -1786,12 +1793,13 @@ const exportSektion: Section = {
     erzeugtePfade.push(PD1_NOTE);
     if (!(await openExisting(cdp, PD1_NOTE, "source"))) throw new Error(`Notiz fehlt im Vault: ${PD1_NOTE}`);
     await setPluginSetting(cdp, PLUGIN_ID, "customCss", "");
-    // Die Datei geht ueber `shareExport` in den versteckten Ordner; im sichtbaren Export-Ordner darf keine HTML-Datei entstehen.
-    const pdDatei = `.slide-deck-export/${PD1_NOTE.replace(/\.md$/, "")}.html`;
-    const pdSichtbar = `${zielOrdner}/${PD1_NOTE.replace(/\.md$/, "")}.html`;
+    const pdStamm = PD1_NOTE.replace(/\.md$/, "");
+    const pdDatei = `.slide-deck-export/${pdStamm}.pdf`;
+    const pdSichtbar = `${zielOrdner}/${pdStamm}.pdf`;
     await cdp.evaluate(`
       const adapter = app.vault.adapter;
       for (const p of [${JSON.stringify(pdDatei)}, ${JSON.stringify(pdSichtbar)}]) if (await adapter.exists(p)) await adapter.remove(p);
+      for (const k of Object.keys(window).filter((k) => k.startsWith("__pd_"))) delete window[k];
       globalThis.__pdGeoeffnet = [];
       app.openWithDefaultApp = async (p) => { globalThis.__pdGeoeffnet.push(p); };
       return true;
@@ -1799,91 +1807,114 @@ const exportSektion: Section = {
     await clearNotices(cdp);
     try {
       await cdp.evaluate(`await app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].exportPdf({ mobile: true }); return true;`);
-      const pd = await pollUntil<{
-        geoeffnet: string[]; vorkommen: Record<string, boolean>; mitPolicy: { marken: string[]; katex: number; svg: number; bild: number; httpsVerletzung: number; httpVerletzung: number };
-        ohnePolicy: { marken: string[]; httpVerletzung: number }; metaEntfernt: boolean; meta: number;
-      } | null>(cdp, `
+      const pd = await pollUntil<{ geoeffnet: string[]; kopf: string; seiten: number; box: boolean; farben: number[]; jpegs: string[]; marken: string[]; html: boolean; sichtbar: boolean } | null>(cdp, `
         const adapter = app.vault.adapter;
         if (!(await adapter.exists(${JSON.stringify(pdDatei)}))) return null;
-        const html = await adapter.read(${JSON.stringify(pdDatei)});
-        if (html.length < 2000) return null;
-        if (await adapter.exists(${JSON.stringify(pdSichtbar)})) throw new Error("HTML-Datei liegt im sichtbaren Export-Ordner");
-        const vorkommen = {
-          script: /<script/i.test(html), onerror: /onerror=/i.test(html),
-          link: /href="javascript:/i.test(html), iframe: /<iframe/i.test(html),
+        const bytes = new Uint8Array(await adapter.readBinary(${JSON.stringify(pdDatei)}));
+        let text = ""; for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+        const jpegs = []; const farben = [];
+        const re = /\\/Filter \\/DCTDecode \\/Length (\\d+) >>\\nstream\\n/g;
+        for (let m; (m = re.exec(text)); ) {
+          const teil = bytes.slice(m.index + m[0].length, m.index + m[0].length + Number(m[1]));
+          const bild = await createImageBitmap(new Blob([teil], { type: "image/jpeg" }));
+          const c = document.createElement("canvas"); c.width = 160; c.height = 90;
+          const x = c.getContext("2d"); x.drawImage(bild, 0, 0, 160, 90);
+          const d = x.getImageData(0, 0, 160, 90).data, menge = new Set();
+          for (let i = 0; i < d.length; i += 4) menge.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4));
+          farben.push(menge.size);
+          jpegs.push(text.slice(m.index + m[0].length, m.index + m[0].length + Number(m[1])));
+        }
+        return {
+          geoeffnet: globalThis.__pdGeoeffnet, kopf: text.slice(0, 8), seiten: (text.match(/\\/Type \\/Page /g) || []).length,
+          box: text.includes("/MediaBox [0 0 960 540]"), farben, jpegs: jpegs.map((j) => btoa(j)),
+          marken: Object.keys(window).filter((k) => k.startsWith("__pd_")),
+          html: await adapter.exists(${JSON.stringify(`.slide-deck-export/${pdStamm}.html`)}), sichtbar: await adapter.exists(${JSON.stringify(pdSichtbar)}),
         };
-        const meta = (html.match(/http-equiv="Content-Security-Policy"/g) || []).length;
-        const ohne = html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, "");
-        const metaEntfernt = ohne !== html;
-        const lauf = async (quelltext) => {
-          const f = document.createElement("iframe");
-          f.style.cssText = "position:fixed;left:8px;top:8px;width:min(1300px,96vw);height:min(740px,90vh);z-index:99999;background:#fff;border:0";
-          document.body.appendChild(f);
-          const geladen = new Promise((r) => f.addEventListener("load", () => r(), { once: true }));
-          f.srcdoc = quelltext;
-          await geladen;
-          await f.contentDocument.fonts.ready;
-          const d = f.contentDocument, w = f.contentWindow;
-          const verletzungen = [];
-          d.addEventListener("securitypolicyviolation", (e) => verletzungen.push(e.effectiveDirective + " " + e.blockedURI));
-          const a = d.getElementById("pd-link"); if (a) a.click();
-          await new Promise((r) => setTimeout(r, 600));
-          // img-src nachmessen: ein https- und ein http-Bild von Hand setzen, die Verletzungen zaehlen
-          for (const url of ["https://pd1.invalid/x.png", "http://127.0.0.1:9/x.png"]) {
-            const im = d.createElement("img"); im.setAttribute("data-pd", "1"); im.src = url; d.body.appendChild(im);
-          }
-          await new Promise((r) => setTimeout(r, 600));
-          d.querySelectorAll("img[data-pd]").forEach((i) => i.remove());   // Probebilder raus, bevor aufgenommen wird
-          const zaehle = (muster) => verletzungen.filter((v) => v.startsWith("img-src") && v.includes(muster)).length;
-          return { f, w, d, marken: Object.keys(w).filter((k) => k.startsWith("__pd_")).map((k) => k.slice(5)), httpsVerletzung: zaehle("https:"), httpVerletzung: zaehle("http://"), verletzungen };
-        };
-        const mit = await lauf(html);
-        const mitErgebnis = {
-          marken: mit.marken, katex: mit.d.querySelectorAll(".katex").length, svg: mit.d.querySelectorAll(".sd-mermaid svg").length,
-          bild: Array.from(mit.d.querySelectorAll("img")).filter((i) => i.src.startsWith("data:image/png") && i.naturalWidth > 0).length,
-          httpsVerletzung: mit.httpsVerletzung, httpVerletzung: mit.httpVerletzung,
-        };
-        globalThis.__pdRahmen = mit.f;   // fuer die Aufnahme; danach entfernt
-        const ohnePolicy = await lauf(ohne);
-        const ohneErgebnis = { marken: ohnePolicy.marken, httpVerletzung: ohnePolicy.httpVerletzung };
-        ohnePolicy.f.remove();
-        return { geoeffnet: globalThis.__pdGeoeffnet, vorkommen, mitPolicy: mitErgebnis, ohnePolicy: ohneErgebnis, metaEntfernt, meta };
       `, 60_000, 2000);
       const shotDir = process.env.SMOKE_SHOT_DIR;
       if (shotDir && pd) {
-        // Zwei Aufnahmen, eine je Folie: der Rahmen ist `position: fixed` und endet am Fensterrand, ein hoeherer Ausschnitt waere weiss.
-        const box = await boxOf(cdp, "iframe[style*='z-index: 99999']");
-        if (box) {
-          mkdirSync(shotDir, { recursive: true });
-          for (const nr of [0, 1]) {
-            await cdp.evaluate(`const f = globalThis.__pdRahmen; f.contentDocument.querySelectorAll(".sd-slide")[${nr}].scrollIntoView(); await new Promise((r) => setTimeout(r, 300)); return true;`);
-            writeFileSync(join(shotDir, `pd1-mobiler-export-${nr + 1}.png`), await capture(cdp, box, 1));
-          }
-        }
+        mkdirSync(shotDir, { recursive: true });
+        pd.jpegs.forEach((j, nr) => writeFileSync(join(shotDir, `pd1-mobiles-pdf-${nr + 1}.jpg`), Buffer.from(j, "base64")));
       }
-      await cdp.evaluate(`if (globalThis.__pdRahmen) { globalThis.__pdRahmen.remove(); delete globalThis.__pdRahmen; } return true;`);
-      if (pd && !erzeugtePfade.includes(zielOrdner)) erzeugtePfade.push(zielOrdner);
-      const alleVier = pd !== null && Object.values(pd.vorkommen).every(Boolean);
-      const mit = pd?.mitPolicy;
-      const ohne = pd?.ohnePolicy;
-      const ok = pd !== null
-        && alleVier && pd.meta === 1 && pd.metaEntfernt
-        && pd.geoeffnet.length === 1 && pd.geoeffnet[0] === pdDatei
-        && mit!.marken.length === 0 && ohne!.marken.slice().sort().join() === "iframe,link,onerror,script"
-        && mit!.katex > 0 && mit!.svg > 0 && mit!.bild > 0
-        && mit!.httpsVerletzung === 0 && mit!.httpVerletzung > 0 && ohne!.httpVerletzung === 0;
       record(
         PD1_NAME,
-        ok,
+        pd !== null && pd.kopf.startsWith("%PDF-") && pd.seiten === 2 && pd.box && pd.farben.length === 2 && pd.farben.every((n) => n > 2)
+          && pd.marken.length === 0 && !pd.html && !pd.sichtbar && pd.geoeffnet.length === 1 && pd.geoeffnet[0] === pdDatei,
         pd
-          ? `Muster in der Datei ${Object.entries(pd.vorkommen).filter(([, v]) => v).length}/4 (${Object.keys(pd.vorkommen).join(", ")}) · Policy-meta ${pd.meta}x · ` +
-            `mit Policy: Marken [${mit!.marken.join(",")}] · KaTeX ${mit!.katex} · Mermaid-SVG ${mit!.svg} · data:-Bild ${mit!.bild} · https-Bild gesperrt ${mit!.httpsVerletzung} · http-Bild gesperrt ${mit!.httpVerletzung} · ` +
-            `ohne Policy: Marken [${ohne!.marken.join(",")}] · http-Bild gesperrt ${ohne!.httpVerletzung} · geoeffnet ${pd.geoeffnet.join(",") || "-"}`
+          ? `Kopf ${pd.kopf.trim()} · Seiten ${pd.seiten} · MediaBox 960x540 ${pd.box} · Farbstufen je Seite [${pd.farben.join(",")}] · Marken [${pd.marken.join(",")}] · HTML ${pd.html} · sichtbar ${pd.sichtbar} · geoeffnet ${pd.geoeffnet.join(",") || "-"}`
           : `keine Datei "${pdDatei}" · ${await notices(cdp) || "keine Meldung"} · ${await diagnose(cdp)}`,
       );
     } finally {
       await cdp.evaluate(`delete app.openWithDefaultApp; delete globalThis.__pdGeoeffnet; return true;`);
     }
+
+    // PS1: Fake der Pseudonymizer-API v1 im Plugin-Register, Schalter an und aus; die Vorschau liest `restore` ueber den Kit-Aufruf.
+    const ps1Md = "---\ntheme: kami\n---\n\n# Termin mit Person_k3x9m2ab7q\n";
+    await cdp.evaluate(`
+      const pfad = ${JSON.stringify(PS1_NOTE)};
+      const da = app.vault.getAbstractFileByPath(pfad);
+      if (da) await app.vault.modify(da, ${JSON.stringify(ps1Md)}); else await app.vault.create(pfad, ${JSON.stringify(ps1Md)});
+      await new Promise((r) => setTimeout(r, 600));
+      globalThis.__psZeigen = true;
+      app.plugins.plugins.pseudonymizer = { api: {
+        version: 1, status: () => ({ state: "ready", showPlaintext: globalThis.__psZeigen }), transform: async () => ({ error: "cancelled", message: "" }),
+        containsPlaceholder: () => true, restore: (t) => ({ text: t.replaceAll("Person_k3x9m2ab7q", "Erika Muster"), restored: 1, unknown: [], forgotten: [] }),
+      } };
+      return true;
+    `);
+    erzeugtePfade.push(PS1_NOTE);
+    try {
+      if (!(await openExisting(cdp, PS1_NOTE, "source"))) throw new Error(`Notiz fehlt im Vault: ${PS1_NOTE}`);
+      const lies = async (zeigen: boolean): Promise<string> => {
+        await cdp.evaluate(`
+          globalThis.__psZeigen = ${String(zeigen)};
+          await app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].activatePreview();
+          await app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}].refreshActivePreview();
+          await new Promise((r) => setTimeout(r, 1500));
+          return true;
+        `);
+        return cdp.evaluate<string>(`return document.querySelector("iframe.sd-deck-iframe")?.contentDocument?.body?.textContent ?? "";`);
+      };
+      const an = await lies(true);
+      const aus = await lies(false);
+      const notiz = await cdp.evaluate<string>(`return app.vault.read(app.vault.getAbstractFileByPath(${JSON.stringify(PS1_NOTE)}));`);
+      record(PS1_NAME, an.includes("Erika Muster") && !an.includes("Person_") && aus.includes("Person_k3x9m2ab7q") && notiz === ps1Md,
+        `an: ${an.trim().slice(0, 60)} · aus: ${aus.trim().slice(0, 60)} · Notiz unveraendert ${notiz === ps1Md}`);
+    } finally {
+      await cdp.evaluate(`delete app.plugins.plugins.pseudonymizer; delete globalThis.__psZeigen; return true;`);
+    }
+
+    // BE1: der Dialog ueber den echten Befehl, Wahl der ersten Zeile mit Enter.
+    await cdp.evaluate(`
+      const da = app.vault.getAbstractFileByPath(${JSON.stringify(PS1_NOTE)});
+      await app.vault.modify(da, "Anfang\\n");
+      await new Promise((r) => setTimeout(r, 400));
+      return true;
+    `);
+    if (!(await openExisting(cdp, PS1_NOTE, "source"))) throw new Error(`Notiz fehlt im Vault: ${PS1_NOTE}`);
+    const be = await cdp.evaluate<{ zeilen: number; zweite: number; text: string }>(`
+      const leaf = app.workspace.getLeavesOfType("markdown").find((l) => l.view.file?.path === ${JSON.stringify(PS1_NOTE)});
+      app.workspace.setActiveLeaf(leaf, { focus: true });
+      leaf.view.editor.setCursor({ line: 1, ch: 0 });
+      app.commands.executeCommandById("slide-deck:insert-image-slot");
+      await new Promise((r) => setTimeout(r, 500));
+      const p = document.querySelector(".prompt");
+      const zeilen = p ? p.querySelectorAll(".suggestion-item").length : 0;
+      const zweite = p ? p.querySelectorAll(".suggestion-item small, .suggestion-item .suggestion-note").length : 0;
+      return { zeilen, zweite, text: p ? p.textContent.slice(0, 120) : "" };
+    `);
+    const beShot = process.env.SMOKE_SHOT_DIR;
+    const beBox = await boxOf(cdp, ".prompt", 8);
+    if (beShot && beBox) { mkdirSync(beShot, { recursive: true }); writeFileSync(join(beShot, "be1-bildplatz-auswahl.png"), await capture(cdp, beBox)); }
+    const beNach = await cdp.evaluate<string>(`
+      const input = document.querySelector(".prompt input");
+      input?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
+      await new Promise((r) => setTimeout(r, 500));
+      const leaf = app.workspace.getLeavesOfType("markdown").find((l) => l.view.file?.path === ${JSON.stringify(PS1_NOTE)});
+      return leaf.view.editor.getValue() + "|" + leaf.view.editor.getCursor().line;
+    `);
+    record(BE1_NAME, be.zeilen === 6 && be.zweite === 6 && beNach.includes("```slide-image\nfunktion: "),
+      `Zeilen ${be.zeilen} · zweite Zeile ${be.zweite} · danach ${JSON.stringify(beNach)}`);
   },
 };
 
