@@ -66,7 +66,7 @@ README-Bilder und GUI-Smoke: Aufnahme-Vertrag in `docs/images/README.md`, Checkl
 - **`data.json`** — von Obsidian persistierte Plugin-Config — git-ignored, nie committen.
 - **`main.js`** — Build-Artefakt — git-ignored, nie manuell editieren.
 - **Deploy:** `npm run deploy` setzt `$OBSIDIAN_PLUGIN_DIR` voraus (Pfad zum Plugin-Ordner im Vault). Ohne diese Variable schlägt das Kommando explizit fehl.
-- **`isDesktopOnly: false`** — das Plugin läuft auf Mobile. Alle Desktop-only-APIs sind bewacht: PDF-Export verzweigt auf `Platform.isDesktopApp` (Desktop: Kit-Druckmodul `print-to-pdf` ohne Dialog, `contentWindow.print()` nur als Rückfall; Mobile: HTML-Datei schreiben + `openWithDefaultApp`); „Im Finder anzeigen“ prüft `FileSystemAdapter` und fällt auf einen `Notice`-Fallback zurück.
+- **`isDesktopOnly: false`** — das Plugin läuft auf Mobile. Alle Desktop-only-APIs sind bewacht: PDF-Export verzweigt auf `Platform.isDesktopApp` (Desktop: Kit-Druckmodul `print-to-pdf` ohne Dialog, `contentWindow.print()` nur als Rückfall; Mobile: PDF mit den Folien als Bildern, übergeben über das Teilen-Blatt bzw. die Standard-App); „Im Finder anzeigen“ prüft `FileSystemAdapter` und fällt auf einen `Notice`-Fallback zurück.
 - **Die Folie rendert in einem `sandbox="allow-same-origin"`-iframe,** darum gilt dort nur natives DOM, keine Obsidian-Augmentierung. Mehr: `.claude/rules/export-und-iframe.md`.
 
 ## Context index
