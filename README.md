@@ -113,7 +113,7 @@ cp main.js manifest.json styles.css /path/to/vault/.obsidian/plugins/slide-deck/
 ```yaml
 ---
 theme: kami
-aspect: "16:9"
+aspect: 16:9
 minFontPx: 24
 header: My talk
 paginate: true
@@ -237,6 +237,10 @@ paginate: true
 | `header` | any text | Floating header slot shown on every slide |
 | `footer` | any text | Floating footer slot shown on every slide |
 | `paginate` | `true` · `yes` · `on` | Show a page indicator (`n / N`) on every slide |
+| `sender` | any text | Brand line near the bottom right of every slide |
+| `modifiers` | names, space or comma separated | Modifiers applied to every slide, e.g. `compact` |
+
+Write `theme`, `aspect`, `minFontPx`, `paginate` and `modifiers` **without quotes**: the deck parser reads `aspect: "4:3"` as an unknown value and keeps 16:9. Quotes are fine around `header`, `footer` and `sender`.
 
 ### Slide layout & syntax
 

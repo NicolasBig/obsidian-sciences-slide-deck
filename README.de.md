@@ -111,7 +111,7 @@ cp main.js manifest.json styles.css /pfad/zum/vault/.obsidian/plugins/slide-deck
 ```yaml
 ---
 theme: kami
-aspect: "16:9"
+aspect: 16:9
 minFontPx: 24
 header: Mein Vortrag
 paginate: true
@@ -234,6 +234,10 @@ paginate: true
 | `header` | beliebiger Text | Schwebender Header-Slot auf jeder Folie |
 | `footer` | beliebiger Text | Schwebender Footer-Slot auf jeder Folie |
 | `paginate` | `true` · `yes` · `on` | Seitenanzeige (`n / N`) auf jeder Folie einblenden |
+| `sender` | beliebiger Text | Absenderzeile unten rechts auf jeder Folie |
+| `modifiers` | Namen, durch Leerzeichen oder Komma getrennt | Modifier für jede Folie, etwa `compact` |
+
+`theme`, `aspect`, `minFontPx`, `paginate` und `modifiers` **ohne Anführungszeichen** schreiben: Der Deck-Parser liest `aspect: "4:3"` als unbekannten Wert und bleibt bei 16:9. Um `header`, `footer` und `sender` sind Anführungszeichen erlaubt.
 
 ### Folien-Layout & Syntax
 
