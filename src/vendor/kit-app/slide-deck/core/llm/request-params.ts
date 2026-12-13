@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.144.0, src/apps/slide-deck/core/llm/request-params.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/core/llm/request-params.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Modus DIESES Plugins in der Sampling-Profile-Tabelle und das Laden der Anfrage-Einstellungen
 // samt Migration der Altfelder `llmSuppressThinking` und `llmTemperature`. Kein obsidian-Import.
 import { foldLegacyThinking, loadRequestSettings as loadKitRequestSettings, validateOverride, type LegacyRequestMigration, type ModeId, type RequestSettings } from "../../../../kit/sampling-profiles";

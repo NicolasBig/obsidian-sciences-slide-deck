@@ -4,6 +4,18 @@ All notable changes to this project are documented here. Format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- Preview, PDF and images show the clear text for Pseudonymizer placeholders while "show clear text" is on there.
+
+### Changed
+
+- On iPhone and iPad the PDF export now hands over a finished PDF with one page per slide (slides as images) instead of an HTML file.
+
+### Fixed
+
+- An interrupted PDF or PNG export no longer leaves an empty or half-written file where the previous export was.
+
 ## [0.30.0] — 2026-12-10
 
 ### Changed

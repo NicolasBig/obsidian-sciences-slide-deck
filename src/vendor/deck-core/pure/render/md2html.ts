@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.144.0, src/vendor/deck-core/pure/render/md2html.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/vendor/deck-core/pure/render/md2html.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // vendored from deck-core@0.16.0, src/pure/render/md2html.ts — do not hand-edit; re-vendor via tools/sync-deck-core.sh
 import MarkdownIt from "markdown-it";
 import type { RenderRule } from "markdown-it/lib/renderer.mjs";

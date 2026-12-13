@@ -1,5 +1,6 @@
-// vendored from obsidian-kit@0.144.0, src/apps/slide-deck/obsidian/image/image-api.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/obsidian/image/image-api.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { App } from "obsidian";
+import { readPluginApi } from "../../../../kit-obsidian/plugin-api";
 
 /** Der Vertrag von local-image-generator (Provider-API v1), hier STRUKTURELL nachgebildet —
  *  ein Import waere eine harte Kopplung an ein Nachbarplugin, das fehlen darf. */
@@ -49,18 +50,15 @@ export interface ImageApi {
 
 const API_VERSION = 1;
 
-/** Bei JEDEM Aufruf neu lesen — das Nachbarplugin kann zur Laufzeit deaktiviert werden.
- *  Form UND Version pruefen (Muster: koda-agent/src/obsidian/retrieval.ts). */
+/** Form UND Version pruefen (Muster: koda-agent/src/obsidian/retrieval.ts). */
+function isImageApi(x: unknown): x is ImageApi {
+  const api = x as Partial<ImageApi> | null | undefined;
+  return api?.apiVersion === API_VERSION && typeof api.status === "function" && typeof api.generate === "function" && typeof api.save === "function";
+}
+
+/** Bei JEDEM Aufruf neu lesen (`readPluginApi` des Kits) — das Nachbarplugin kann zur Laufzeit deaktiviert werden. */
 export function readImageApi(app: App): ImageApi | null {
-  const plugins = (app as unknown as {
-    plugins?: { plugins?: Record<string, { api?: unknown } | undefined> };
-  }).plugins?.plugins;
-  const api = plugins?.["local-image-generator"]?.api as Partial<ImageApi> | undefined;
-  if (!api || api.apiVersion !== API_VERSION) return null;
-  if (typeof api.status !== "function") return null;
-  if (typeof api.generate !== "function") return null;
-  if (typeof api.save !== "function") return null;
-  return api as ImageApi;
+  return readPluginApi(app, "local-image-generator", isImageApi);
 }
 
 /** `status()` ist per Vertrag netzfrei und synchron und kann deshalb einen veralteten

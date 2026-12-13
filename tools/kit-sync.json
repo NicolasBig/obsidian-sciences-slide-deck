@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.144.0"
+      "ref": "0.151.0"
     },
     "code-kit": {
-      "ref": "0.119.0"
+      "ref": "0.124.0"
     }
   },
   "targets": [
@@ -259,7 +259,16 @@
         "link-target",
         "output-target",
         "shared-settings",
-        "vault-path"
+        "vault-path",
+        "pseudonymizer-source",
+        "image-gen-provider",
+        "ocr-provider",
+        "describe-provider",
+        "vault-crews-source",
+        "drawpad-provider",
+        "unknown-overrides",
+        "image-generation-api",
+        "tasknotes-source"
       ],
       "rewrite": [
         [
@@ -324,7 +333,13 @@
         "print-profile",
         "settings_schema",
         "theme-roles",
-        "theme-vars"
+        "theme-vars",
+        "bytes-equal",
+        "placeholder",
+        "llm-answer",
+        "decode-entities",
+        "fnv1a",
+        "crop"
       ]
     },
     {
@@ -405,7 +420,14 @@
         "theme-export",
         "theme-probe",
         "theme-settings",
-        "theme-source-store"
+        "theme-source-store",
+        "export-output",
+        "replace-file-safely",
+        "pick-note",
+        "pseudonymizer-call",
+        "pseudonymizer-call-strings",
+        "capability-apis",
+        "expose-seam"
       ],
       "rewrite": [
         [
@@ -430,6 +452,24 @@
         "kit-css",
         "obsidian-mock",
         "window-timers"
+      ]
+    },
+    {
+      "dir": "src/vendor/kit/pdf",
+      "source": "obsidian-kit",
+      "from": "src/pure/pdf",
+      "modules": [
+        "writer",
+        "encoding",
+        "outline",
+        "metrics"
+      ],
+      "vendorJson": "src/vendor/kit",
+      "rewrite": [
+        [
+          "../../vendor/code-kit/pure/",
+          "../"
+        ]
       ]
     }
   ]

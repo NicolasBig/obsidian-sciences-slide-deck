@@ -1,6 +1,7 @@
-// vendored from obsidian-kit@0.144.0, src/apps/slide-deck/obsidian/export.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/obsidian/export.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice, Platform, type App, type TFile } from "obsidian";
 import { domToCanvas } from "modern-screenshot";
+import { PdfWriter } from "../../../kit/pdf/writer";
 import { encodeCanvas } from "../../../kit-obsidian/raster-canvas";
 import { loadDeck, type LoadedDeck } from "./adapter";
 import { buildIsolatedDeck } from "../../../deck-core/dom/render-dom";
@@ -13,12 +14,14 @@ import { checkThemeCss } from "../../../kit/theme-css-check";
 import { readCssUrls } from "../../../kit/css-rules";
 import { bytesToBase64 } from "../../../kit/data-url";
 import { CSP_LOOSE_FILE } from "../../../kit/csp";
-import { shareExport, SHARE_EXPORT_STRINGS_DE, SHARE_EXPORT_STRINGS_EN } from "../../../kit-obsidian/share-export";
+import { shareExport, shareExportStrings } from "../../../kit-obsidian/share-export";
 import { themeFileNotice } from "./theme-registry";
 import { EXPORT_THEME_STRINGS_DE, EXPORT_THEME_STRINGS_EN, exportThemeProblemText } from "../../../kit-obsidian/theme-export";
 import type { DeckDirectives, SlideDeck } from "../../../deck-core/pure/slide-model";
 import type { ThemeRegistry } from "../../../deck-core/pure/presets";
-import { ensureDir } from "../../../kit/ensure-dir";
+import { writeExportOutput } from "../../../kit-obsidian/export-output";
+import { normalizeVaultDir } from "../../../kit/vault-path";
+import { sanitizeBase } from "../../../kit/filename-template";
 import { collectFontFaces } from "../../../kit/font-faces";
 import type { StyleSheetSource } from "../../../kit/collect-css";
 
@@ -29,8 +32,7 @@ export const HOST_FONT_FAMILIES: readonly string[] = ["Inter"];
  *  Ohne sie faellt der Inter-Stack im isolierten Deck auf `system-ui`, und modern-screenshot setzt `system-ui` im foreignObject-Bild
  *  breiter als die Vorschau (Obsidian 1.15.1: 590,8 gegen 666,5 px); mit ihnen rendern Vorschau, Fit-Messung und PNG dieselbe Inter.
  *  Die Policy der Exportdatei (`font-src data:`) sperrt die `app:`-URL: das Druckmodul am Desktop bekommt die Schrift deshalb eingebettet
- *  ({@link embedAppFonts}). Die mobile HTML-Datei bleibt beim Rueckfall auf die Systemschrift; sie laeuft schmaler als Inter, die
- *  Fit-Messung bleibt also auf der sicheren Seite. */
+ *  ({@link embedAppFonts}). Das mobile Raster-PDF rendert wie der PNG-Export. */
 export function withHostFonts(doc: StyleSheetSource, customCss: string): string {
   const { css } = collectFontFaces(doc, HOST_FONT_FAMILIES);
   return css === "" ? customCss : `${css}\n${customCss}`;
@@ -69,9 +71,9 @@ function withTheme(deck: SlideDeck, themeOverride?: string): SlideDeck {
 }
 
 /** Die Notiz als Deck mit dem Theme, mit dem gerendert wird (`themeOverride` schlaegt Frontmatter und Vorgabe, auch fuer die Modifier).
- *  `null` fuer eine fehlende oder keine Markdown-Datei. Beide Exporte und die CLI-Aktion `check` lesen hier. */
-export async function loadThemedDeck(app: App, file: TFile | null, defaults: Partial<DeckDirectives> | undefined, registry: ThemeRegistry, themeOverride?: string): Promise<LoadedDeck | null> {
-  const loaded = await loadDeck(app, file, defaults, { registry, themeKey: themeOverride });
+ *  `null` fuer eine fehlende oder keine Markdown-Datei. Beide Exporte und die CLI-Aktion `check` lesen hier; nur die Exporte mit `plaintext` (Klartext des Pseudonymizers, siehe `loadDeck`). */
+export async function loadThemedDeck(app: App, file: TFile | null, defaults: Partial<DeckDirectives> | undefined, registry: ThemeRegistry, themeOverride?: string, plaintext = false): Promise<LoadedDeck | null> {
+  const loaded = await loadDeck(app, file, defaults, { registry, themeKey: themeOverride, plaintext });
   return loaded ? { ...loaded, deck: withTheme(loaded.deck, themeOverride) } : null;
 }
 
@@ -92,9 +94,9 @@ export async function buildThemedDeck(doc: Document, loaded: Pick<LoadedDeck, "d
   return { ...built, customCssNotice: guarded.notice, themeCssNotice: themeFileNotice(registry, loaded.deck.directives.theme, lang) };
 }
 
-/** Die Exportdatei (mobil und die Vorlage des Desktop-Drucks): der Assembler des Kerns, der die Policy der losen Datei
- *  (`CSP_LOOSE_FILE` aus code-kit) selbst hinter das charset-meta setzt. Die Datei wird vom Betriebssystem geoeffnet, ohne den
- *  `sandbox`-Rahmen des Desktop-Pfads, und Skripte aus der Notiz (`html: true` im Markdown-Weg, kein Sanitizer) liefen dort:
+/** Die Druckvorlage des Desktop-PDF: der Assembler des Kerns, der die Policy der losen Datei
+ *  (`CSP_LOOSE_FILE` aus code-kit) selbst hinter das charset-meta setzt. Das Druckfenster des Moduls ist kein
+ *  `sandbox`-Rahmen, und Skripte aus der Notiz (`html: true` im Markdown-Weg, kein Sanitizer) liefen dort:
  *  `default-src 'none'` sperrt Skripte, Rahmen und Verbindungen; Stile, `data:`-Bilder und -Schriften und https-Bilder bleiben. */
 export function mobileDeckHtml(opts: { css: string; bodyHtml: string; extraCss?: string }): string {
   return isolatedDeckHtml({ ...opts, contentSecurityPolicy: CSP_LOOSE_FILE });
@@ -103,12 +105,52 @@ export function mobileDeckHtml(opts: { css: string; bodyHtml: string; extraCss?:
 /** Versteckter Ordner der mobilen Exportdatei; `shareExport` leert ihn vor jedem Lauf. */
 export const SHARE_DIR = ".slide-deck-export";
 
-/** Mobile PDF path: window.print() is a no-op in the Obsidian mobile WebView, so hand the self-contained deck HTML to the share sheet
- *  (or the default app) from a hidden folder — the user prints/shares it to PDF from there. Nothing lands in the visible export folder. */
-async function shareDeckHtml(app: App, file: TFile | null, slidesHtml: string[], css: string, geo: { width: number; height: number }): Promise<void> {
-  const html = mobileDeckHtml({ css, bodyHtml: slidesHtml.join(""), extraCss: PRINT_CSS(geo.width, geo.height) });
-  const strings = getLang() === "de" ? SHARE_EXPORT_STRINGS_DE : SHARE_EXPORT_STRINGS_EN;
-  await shareExport(app, new TextEncoder().encode(html), { dir: SHARE_DIR, fileName: `${file?.basename ?? "deck"}.html`, mime: "text/html", strings: { ...strings, done: t("notice.printHint") } });
+/** Bis 0.30.0 lag die mobile Datei als HTML in `SHARE_DIR`; `shareExport` hielte sie jetzt für fremd und fragte bei jedem Export nach. */
+async function removeLegacyHtml(app: App): Promise<void> {
+  const adapter = app.vault.adapter;
+  if (!(await adapter.exists(SHARE_DIR))) return;
+  for (const f of (await adapter.list(SHARE_DIR)).files) if (f.toLowerCase().endsWith(".html")) await adapter.remove(f);
+}
+
+/** Rastert jede Folie im isolierten Rahmen (PNG-Export und mobiles PDF) und reicht die Bytes der Reihe nach an `each`; liefert die Zahl der Folien. */
+async function rasterSlides(
+  doc: Document, built: { slidesHtml: string[]; css: string }, geo: { width: number; height: number },
+  image: { format: "png" | "jpeg"; quality?: number; scale: number },
+  each: (bytes: Uint8Array, index: number, size: { width: number; height: number }) => Promise<void> | void,
+): Promise<number> {
+  const host = await createIsolatedDeckIframe(doc, { css: built.css, bodyHtml: built.slidesHtml.join(""), width: geo.width });
+  try {
+    const slides = Array.from(host.contentDoc.querySelectorAll<HTMLElement>(".sd-slide"));
+    const view = host.contentDoc.defaultView;
+    for (let i = 0; i < slides.length; i++) {
+      const slide = slides[i];
+      if (!slide) continue;
+      // modern-screenshot's backgroundColor option fills the canvas AND forces
+      // `background-color !important` on the cloned root. Passing the slide's own
+      // computed --sd-bg keeps the theme background (a hardcoded "#fff" would paint
+      // every theme white); fall back to white only if the slide is transparent.
+      const slideBg = view ? view.getComputedStyle(slide).backgroundColor : "";
+      const backgroundColor = slideBg && slideBg !== "rgba(0, 0, 0, 0)" && slideBg !== "transparent" ? slideBg : "#fff";
+      const canvas = await domToCanvas(slide, { width: geo.width, height: geo.height, scale: image.scale, backgroundColor });
+      const encoded = await encodeCanvas(canvas, { format: image.format, quality: image.quality });
+      if (!encoded.ok) throw new Error(encoded.detail);
+      await each(encoded.bytes, i, { width: canvas.width, height: canvas.height });
+    }
+    return slides.length;
+  } finally { host.dispose(); }
+}
+
+/** Mobile PDF path: window.print() is a no-op in the Obsidian mobile WebView, so every slide is rasterised and becomes one page of a PDF
+ *  (kit `pure/pdf/writer`), handed to the share sheet (or the default app) from a hidden folder; nothing lands in the visible export folder.
+ *  Page size: the slide canvas in CSS pixels as points (x 0.75), the same size the desktop print takes from `@page`. */
+async function shareDeckPdf(app: App, doc: Document, file: TFile | null, built: { slidesHtml: string[]; css: string }, geo: { width: number; height: number }): Promise<void> {
+  const pdf = new PdfWriter(geo.width * 0.75, geo.height * 0.75);
+  await rasterSlides(doc, built, geo, { format: "jpeg", quality: 0.92, scale: 2 }, (bytes, _i, size) => {
+    const name = pdf.addJpeg(bytes, size.width, size.height);
+    pdf.addPage().image(name, 0, 0, pdf.pageWPt, pdf.pageHPt);
+  });
+  await removeLegacyHtml(app);
+  await shareExport(app, pdf.build(), { dir: SHARE_DIR, fileName: `${sanitizeBase(file?.basename ?? "deck", "deck")}.pdf`, mime: "application/pdf", strings: shareExportStrings(getLang() === "de" ? "de" : "en") });
 }
 
 /** Rueckfall des Desktop-Exports: den isolierten iframe ueber den Druckdialog des Systems drucken.
@@ -131,35 +173,37 @@ async function printViaIframe(doc: Document, win: Window, slidesHtml: string[], 
   safetyTimer = win.setTimeout(cleanup, 60000);
 }
 
-/** Legt `<Exportordner>/<Notizname>.<ext>` an (Ordner bei Bedarf) und liefert den Pfad. */
-async function writeExportFile(app: App, file: TFile | null, exportFolder: string, ext: "pdf", bytes: Uint8Array): Promise<string> {
-  const adapter = app.vault.adapter;
-  const root = exportFolder.replace(/\/+$/, "") || "Slide-Deck-Export";
-  await ensureDir(adapter, root);
-  const path = `${root}/${file?.basename ?? "deck"}.${ext}`;
-  await adapter.writeBinary(path, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
-  return path;
+/** Der Export-Ordner der Einstellung als Vault-Pfad; leer (auch nur Schrägstriche) heißt Vorgabeordner, nicht Vault-Wurzel. */
+const exportRoot = (exportFolder: string): string => normalizeVaultDir(exportFolder) || "Slide-Deck-Export";
+
+/** Schreibt `<folder>/<baseName><extension>` abbruchsicher über den Exportschreiber des Kits (eine vorhandene Datei wird ersetzt, ein Abbruch lässt die alte heil) und liefert den Pfad. */
+async function writeExportFile(app: App, bytes: Uint8Array, folder: string, baseName: string, extension: ".pdf" | ".png", mime: string): Promise<string> {
+  const written = await writeExportOutput(app, bytes, { destination: "customFolder", customFolder: folder, baseName, extension, mime, noteDir: "", attachmentPath: "", ifExists: "replace", fallbackName: "deck" });
+  if (!written.ok) throw new Error(written.message);
+  if (written.destination === "share") throw new Error("share"); // nur für den Typ: das Ziel oben ist immer ein Ordner
+  return written.path;
 }
 
-/** `mobile` waehlt zwischen den Zweigen (lose HTML-Datei oder Desktop-Druck: Kit-Druckmodul, sonst Druck des iframe); `printer` ersetzt das Kit-Modul in Tests und im GUI-Smoke; der
+/** `mobile` waehlt zwischen den Zweigen (Raster-PDF ans Teilen-Blatt oder Desktop-Druck: Kit-Druckmodul, sonst Druck des iframe); `printer` ersetzt das Kit-Modul in Tests und im GUI-Smoke; der
  *  Vorgabewert ist die Plattform, nur der GUI-Smoke (PD1) gibt ihn vor, weil `emulateMobile` `Platform.isDesktopApp` nicht aendert. */
 export async function exportPdf(app: App, doc: Document, win: Window, file: TFile | null, registry: ThemeRegistry, defaults?: Partial<DeckDirectives>, customCss = "", themeOverride?: string, exportFolder = "Slide-Deck-Export", mobile = !Platform.isDesktopApp, printer: typeof printHtmlToPdf = printHtmlToPdf): Promise<void> {
  try {
-  const loaded = await loadThemedDeck(app, file, defaults, registry, themeOverride);
+  const loaded = await loadThemedDeck(app, file, defaults, registry, themeOverride, true);
   if (!loaded || loaded.deck.slides.length === 0) { new Notice(t("notice.noActiveNote")); return; }
+  if (loaded.placeholderNotice !== undefined) new Notice(loaded.placeholderNotice);
   const geo = geometryFor(loaded.deck.directives.aspect);
   new Notice(t("notice.exporting"));
   const { slidesHtml, css, customCssNotice, themeCssNotice } = await buildThemedDeck(doc, loaded, registry, customCss);
   if (customCssNotice !== null) new Notice(customCssNotice);
   if (themeCssNotice !== null) new Notice(themeCssNotice);
-  if (mobile) { await shareDeckHtml(app, file, slidesHtml, css, geo); return; }
+  if (mobile) { await shareDeckPdf(app, doc, file, { slidesHtml, css }, geo); return; }
   // Desktop: das Kit-Druckmodul schreibt das PDF ohne Dialog in den Exportordner. `@page { size: <Canvas>px }` aus PRINT_CSS bestimmt die
   // Seite (das Modul druckt mit `preferCSSPageSize`), die Policy-Datei ist dieselbe wie im mobilen Weg. Scheitert der Druck, bleibt der alte Weg.
   if (isDesktopPrintAvailable()) {
     try {
       const html = mobileDeckHtml({ css: await embedAppFonts(css), bodyHtml: slidesHtml.join(""), extraCss: PRINT_CSS(geo.width, geo.height) });
       const bytes = await printer(doc, html, { pageSize: "A4", printBackground: true });
-      const path = await writeExportFile(app, file, exportFolder, "pdf", bytes);
+      const path = await writeExportFile(app, bytes, exportRoot(exportFolder), file?.basename ?? "deck", ".pdf", "application/pdf");
       new Notice(t("notice.pdfSaved", path));
       return;
     } catch (e) {
@@ -173,38 +217,20 @@ export async function exportPdf(app: App, doc: Document, win: Window, file: TFil
 
 export async function exportImages(app: App, doc: Document, file: TFile | null, registry: ThemeRegistry, defaults?: Partial<DeckDirectives>, scale = 2, customCss = "", exportFolder = "Slide-Deck-Export", themeOverride?: string): Promise<void> {
  try {
-  const loaded = await loadThemedDeck(app, file, defaults, registry, themeOverride);
+  const loaded = await loadThemedDeck(app, file, defaults, registry, themeOverride, true);
   if (!loaded || loaded.deck.slides.length === 0) { new Notice(t("notice.noActiveNote")); return; }
+  if (loaded.placeholderNotice !== undefined) new Notice(loaded.placeholderNotice);
   const geo = geometryFor(loaded.deck.directives.aspect);
   new Notice(t("notice.exporting"));
   const { slidesHtml, css, customCssNotice, themeCssNotice } = await buildThemedDeck(doc, loaded, registry, customCss);
   if (customCssNotice !== null) new Notice(customCssNotice);
   if (themeCssNotice !== null) new Notice(themeCssNotice);
-  const adapter = app.vault.adapter;
-  const base = file?.basename ?? "deck";
-  const root = exportFolder.replace(/\/+$/, "") || "Slide-Deck-Export";
-  const folder = `${root}/${base}`;
-  await ensureDir(adapter, folder);   // legt die Wurzel mit an
-  const host = await createIsolatedDeckIframe(doc, { css, bodyHtml: slidesHtml.join(""), width: geo.width });
-  try {
-    const slides = Array.from(host.contentDoc.querySelectorAll<HTMLElement>(".sd-slide"));
-    const view = host.contentDoc.defaultView;
-    for (let i = 0; i < slides.length; i++) {
-      const slide = slides[i];
-      if (!slide) continue;
-      // modern-screenshot's backgroundColor option fills the canvas AND forces
-      // `background-color !important` on the cloned root. Passing the slide's own
-      // computed --sd-bg keeps the theme background (a hardcoded "#fff" would paint
-      // every theme white); fall back to white only if the slide is transparent.
-      const slideBg = view ? view.getComputedStyle(slide).backgroundColor : "";
-      const backgroundColor = slideBg && slideBg !== "rgba(0, 0, 0, 0)" && slideBg !== "transparent" ? slideBg : "#fff";
-      const canvas = await domToCanvas(slide, { width: geo.width, height: geo.height, scale, backgroundColor });
-      const png = await encodeCanvas(canvas, { format: "png" });
-      if (!png.ok) throw new Error(png.detail);
-      const path = `${folder}/${String(i + 1).padStart(2, "0")}-${base}.png`;
-      await adapter.writeBinary(path, png.bytes.buffer as ArrayBuffer);
-    }
-    new Notice(t("export.done", slides.length));
-  } finally { host.dispose(); }
+  // Ordner und Dateien tragen denselben bereinigten Namen; der Schreiber legt den Ordner an.
+  const base = sanitizeBase(file?.basename ?? "deck", "deck");
+  const folder = `${exportRoot(exportFolder)}/${base}`;
+  const count = await rasterSlides(doc, { slidesHtml, css }, geo, { format: "png", scale }, async (bytes, i) => {
+    await writeExportFile(app, bytes, folder, `${String(i + 1).padStart(2, "0")}-${base}`, ".png", "image/png");
+  });
+  new Notice(t("export.done", count));
  } catch (e) { new Notice(t("notice.exportFailed", String(e))); }
 }

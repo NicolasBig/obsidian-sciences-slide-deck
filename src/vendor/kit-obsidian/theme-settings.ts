@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.144.0, src/obsidian/theme-settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/obsidian/theme-settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Setting } from "obsidian";
 import type { App, DropdownComponent, SettingDefinitionRender, SliderComponent } from "obsidian";
 import { debounced } from "../kit/debounce";
@@ -160,8 +160,8 @@ export interface ThemeSettingsOptions {
   store: ThemeSourceStore;
   /** Der eigene Frontmatter-Schlüssel des Plugins (`book-theme` …); er steht in der Beschreibung der Auswahl neben `theme`. */
   ownKey?: string;
-  /** Schlüssel des gewählten Themes; `""` heißt Plugin-Standard. */
-  theme: ThemeSettingField<string>;
+  /** Schlüssel des gewählten Themes; `""` heißt Plugin-Standard. Ohne sie fehlt die Auswahlzeile (etwa ein Plugin, das die Themes selbst anbietet). */
+  theme?: ThemeSettingField<string>;
   /** Eigene Ordner-Einstellung (dieselbe, die der Halter als `folder` liest). */
   folder?: ThemeSettingField<string>;
   print?: ThemeSettingField<ThemePrintProfile>;
@@ -221,14 +221,16 @@ function themeRows(opts: ThemeSettingsOptions): { name: string; desc: string; dr
     void store.refresh().then(() => { repaintChoices(); opts.onThemesChanged?.(); }, () => {});
   };
 
+  const theme = opts.theme;
   const drawTheme = (setting: Setting): void => {
+    if (theme === undefined) return;
     setting.setName(s.themeName).setDesc(themeDesc);
     setting.settingEl.addClass("okit-theme-setting");
     let dropdown: DropdownComponent | null = null;
     let warn: (lines: readonly string[]) => void = () => {};
     const paint = (): void => {
       if (dropdown === null) return;
-      const stored = opts.theme.value();
+      const stored = theme.value();
       const pick = store.pick({ ownKey: "", setting: stored });
       dropdown.selectEl.empty();
       for (const c of store.list()) dropdown.addOption(c.key, choiceLabel(s, c));
@@ -242,7 +244,7 @@ function themeRows(opts: ThemeSettingsOptions): { name: string; desc: string; dr
     setting.addDropdown((d) => {
       dropdown = d;
       d.selectEl.setAttribute("aria-label", s.themeName);
-      d.onChange((v) => { void Promise.resolve(opts.theme.onChange(v)).then(paint, () => {}); });
+      d.onChange((v) => { void Promise.resolve(theme.onChange(v)).then(paint, () => {}); });
     });
     warn = warningBlock(setting);
     paint();
@@ -300,7 +302,7 @@ function themeRows(opts: ThemeSettingsOptions): { name: string; desc: string; dr
   };
 
   return [
-    { name: s.themeName, desc: themeDesc, draw: drawTheme },
+    ...(theme !== undefined ? [{ name: s.themeName, desc: themeDesc, draw: drawTheme }] : []),
     ...(folder !== undefined ? [{ name: s.folderName, desc: s.folderDesc, draw: drawFolder }] : []),
     ...(print !== undefined ? [{ name: s.printName, desc: s.printDesc, draw: drawPrint }] : []),
     ...(css !== undefined ? [{ name: s.cssName, desc: s.cssDesc, draw: drawCss }] : []),
@@ -310,6 +312,11 @@ function themeRows(opts: ThemeSettingsOptions): { name: string; desc: string; dr
 /** Die Zeilen als deklarative Definitionen (Render-Hatch) für Tabs mit `getSettingDefinitions()`; Name und Beschreibung stehen auch an der Definition (Suche). */
 export function themeSettingDefinitions(opts: ThemeSettingsOptions): SettingDefinitionRender[] {
   return themeRows(opts).map((r) => ({ name: r.name, desc: r.desc, render: (setting: Setting) => { r.draw(setting); } }));
+}
+
+/** Nur die Zeile „Themen-Ordner“ (mit dem gemeinsamen Wert und dem Neulesen), für ein Plugin, das Auswahl und Vorschau selbst baut. */
+export function themesFolderSettingDefinition(opts: Pick<ThemeSettingsOptions, "app" | "store" | "onThemesChanged" | "strings"> & { folder: ThemeSettingField<string> }): SettingDefinitionRender {
+  return themeSettingDefinitions({ app: opts.app, store: opts.store, folder: opts.folder, onThemesChanged: opts.onThemesChanged, strings: opts.strings }).at(0)!;
 }
 
 /** Dieselben Zeilen unter `containerEl`, für Orte ohne deklarative Definitionen (Modal, Panel). */
@@ -334,19 +341,20 @@ export interface PrintSizeTexts {
   reset: string;
 }
 
+// `\u00a0`: Zahl und Einheit bleiben zusammen; neben dem Regler stand am Handy sonst „pt“ allein in der zweiten Zeile.
 export const PRINT_SIZE_TEXTS_EN: PrintSizeTexts = {
   name: "Print size",
   desc: "Base font size of the PDF. Without a value of your own the theme's size applies.",
-  value: "{size} pt",
-  themeValue: "{size} pt (theme)",
+  value: "{size}\u00a0pt",
+  themeValue: "{size}\u00a0pt (theme)",
   reset: "Use the theme's size",
 };
 
 export const PRINT_SIZE_TEXTS_DE: PrintSizeTexts = {
   name: "Druckgröße",
   desc: "Grundschriftgröße im PDF. Ohne eigenen Wert gilt die Größe des Themes.",
-  value: "{size} pt",
-  themeValue: "{size} pt (Theme)",
+  value: "{size}\u00a0pt",
+  themeValue: "{size}\u00a0pt (Theme)",
   reset: "Größe des Themes verwenden",
 };
 

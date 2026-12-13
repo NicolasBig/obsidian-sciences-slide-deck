@@ -1,5 +1,6 @@
-// vendored from obsidian-kit@0.144.0, src/apps/slide-deck/obsidian/image/insert-slot.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { SuggestModal, type App, type Editor } from "obsidian";
+// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/obsidian/image/insert-slot.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import type { App, Editor } from "obsidian";
+import { pickItem } from "../../../../kit-obsidian/pick-note";
 import { t } from "../../strings";
 import { IMAGE_FUNCTIONS, type ImageFunction } from "../../core/image/functions";
 import { SLOT_LANG } from "../../core/image/slot-format";
@@ -18,40 +19,23 @@ export function promptLineOffset(snippet: string): number {
   return zeilen.length - 1 - (fenceZu - 1);
 }
 
-/** Der einzige Ort, an dem die Taxonomie sich selbst erklärt — ohne ihn lernt sie niemand. */
-export class ImageFunctionModal extends SuggestModal<ImageFunction> {
-  constructor(app: App, private onPick: (fn: ImageFunction) => void) {
-    super(app);
-    this.setPlaceholder(t("cmd.insertImageSlot"));
-  }
-
-  getSuggestions(query: string): ImageFunction[] {
-    const q = query.toLowerCase();
-    return IMAGE_FUNCTIONS.filter(
-      (fn) =>
-        fn.includes(q) ||
-        t(`image.fn.${fn}.name`).toLowerCase().includes(q),
-    );
-  }
-
-  renderSuggestion(fn: ImageFunction, el: HTMLElement): void {
-    el.createDiv({ text: t(`image.fn.${fn}.name`) });
-    el.createEl("small", {
-      text: t(`image.fn.${fn}.desc`),
-      cls: "sd-slot-suggest-desc",
-    });
-  }
-
-  onChooseSuggestion(fn: ImageFunction): void {
-    this.onPick(fn);
-  }
+/** Die Funktionen, deren Kennung oder Name die Eingabe enthaelt (Teilwort, keine unscharfe Suche: sechs Zeilen mit festen Namen). */
+function matchingFunctions(query: string): ImageFunction[] {
+  const q = query.toLowerCase();
+  return IMAGE_FUNCTIONS.filter((fn) => fn.includes(q) || t(`image.fn.${fn}.name`).toLowerCase().includes(q));
 }
 
-export function insertImageSlot(app: App, editor: Editor): void {
-  new ImageFunctionModal(app, (fn) => {
-    editor.replaceSelection(slotSnippet(fn));
-    // Cursor in die leere Prompt-Zeile: zwei Zeilen über das Fence-Ende.
-    const c = editor.getCursor();
-    editor.setCursor({ line: c.line - promptLineOffset(slotSnippet(fn)), ch: 0 });
-  }).open();
+/** Der einzige Ort, an dem die Taxonomie sich selbst erklärt (zweite Zeile je Vorschlag) — ohne ihn lernt sie niemand. */
+export async function insertImageSlot(app: App, editor: Editor): Promise<void> {
+  const fn = await pickItem<ImageFunction>(app, {
+    items: matchingFunctions,
+    itemText: (f) => t(`image.fn.${f}.name`),
+    detail: (f) => t(`image.fn.${f}.desc`),
+    placeholder: t("cmd.insertImageSlot"),
+  });
+  if (fn === null) return;
+  editor.replaceSelection(slotSnippet(fn));
+  // Cursor in die leere Prompt-Zeile: zwei Zeilen über das Fence-Ende.
+  const c = editor.getCursor();
+  editor.setCursor({ line: c.line - promptLineOffset(slotSnippet(fn)), ch: 0 });
 }

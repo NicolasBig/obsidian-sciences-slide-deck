@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.144.0, src/apps/slide-deck/obsidian/preview-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/obsidian/preview-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { MarkdownView, Notice, Platform, setIcon, type TFile } from "obsidian";
 import { openNote } from "../../../kit-obsidian/open-note";
 import { loadDeck } from "./adapter";
@@ -132,7 +132,7 @@ export class PreviewPanel implements HubPanel<HubTabId> {
       // Ohne themeKey: `ephemeralTheme` ist eine Zeile darueber zurueckgesetzt, es gilt also
       // Frontmatter bzw. Default. Ein spaeterer Dropdown-Wechsel rendert nur neu (`rerenderTheme`)
       // und parst nicht erneut — die Modifier-Meldungen bleiben die des geladenen Themes.
-      const loaded = await loadDeck(this.plugin.app, this.currentFile, { theme: this.plugin.settings.defaultTheme, minFontPx: this.plugin.settings.minFontPx }, { registry: this.plugin.themeStore.getMap() });
+      const loaded = await loadDeck(this.plugin.app, this.currentFile, { theme: this.plugin.settings.defaultTheme, minFontPx: this.plugin.settings.minFontPx }, { registry: this.plugin.themeStore.getMap(), plaintext: true });
       this.warnEl.empty();
       this.messageEl.empty();
       this.messageEl.removeClass("sd-error");

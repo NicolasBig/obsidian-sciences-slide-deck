@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.144.0, src/obsidian/theme-export.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/obsidian/theme-export.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { errorMessage } from "../kit/error-message";
 import type { ThemeCssFinding } from "../kit/theme-css-check";
 import { mapThemeValues, THEME_ROLE_VARIABLES, type ThemeVariant } from "../kit/theme-roles";
@@ -79,7 +79,13 @@ function withoutPlaceholderFonts(values: ProbedTheme): ProbedTheme {
   return out;
 }
 
-export async function readExportTheme(store: ThemeSourceStore, input: ThemePickInput): Promise<ExportTheme> {
+export interface ReadExportThemeOptions {
+  /** Malt das Plugin diese Variante doch mit eigenen Farben aus den Werten (ein Theme, das die Tokens der Seite selbst setzt), meldet es `true`: die Variante fällt aus dem Befund `no-colors`,
+   *  ohne verbleibende Variante fällt der Befund weg. Träger: hypertext-exporter (je Variante), letterhead (nur „light“ zählt: `v !== "light" || …`), paperize am Desktop (`() => true`). */
+  hasColors?: (values: ProbedTheme, variant: ThemeVariant) => boolean;
+}
+
+export async function readExportTheme(store: ThemeSourceStore, input: ThemePickInput, options: ReadExportThemeOptions = {}): Promise<ExportTheme> {
   // Ein eben installiertes Theme oder eine neue Datei meldet kein Ereignis; scheitert das Lesen, gilt der letzte Stand.
   try { await store.refresh(); } catch { /* der letzte Stand gilt */ }
   const pick = store.pick(input);
@@ -102,7 +108,9 @@ export async function readExportTheme(store: ThemeSourceStore, input: ThemePickI
     return out;
   }
   const { values, colorless } = paired(withoutPlaceholderFonts(read));
-  if (colorless.length > 0) problems.push({ kind: "no-colors", label: choice.label, variants: colorless });
+  const { hasColors } = options;
+  const missing = hasColors === undefined ? colorless : colorless.filter((variant) => !hasColors(values, variant));
+  if (missing.length > 0) problems.push({ kind: "no-colors", label: choice.label, variants: missing });
   out.values = values;
   return out;
 }

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.144.0, src/vendor/deck-core/pure/presets/kairo.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/vendor/deck-core/pure/presets/kairo.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // vendored from deck-core@0.16.0, src/pure/presets/kairo.ts — do not hand-edit; re-vendor via tools/sync-deck-core.sh
 import type { Preset } from "./index";
 export const kairoPreset: Preset = {

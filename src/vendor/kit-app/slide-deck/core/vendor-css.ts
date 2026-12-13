@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.144.0, src/apps/slide-deck/core/vendor-css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/core/vendor-css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die vier CSS-Importe, die deck-core bewusst nicht selbst macht: ein `import x from "*.css"`
 // ist eine Annahme über den Bundler (esbuild löst es über den Text-Loader in
 // esbuild.config.mjs). Wir lesen sie, deck-core ordnet sie.

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.144.0, src/apps/slide-deck/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice, normalizePath, type App, type MarkdownPostProcessorContext, type Plugin } from "obsidian";
 import { errorMessage } from "../../../kit/error-message";
 import { initPluginLanguage } from "../../../kit-obsidian/plugin-language";
@@ -111,7 +111,7 @@ export class SlideDeckApp {
     });
     this.plugin.addCommand({
       id: "insert-image-slot", name: t("cmd.insertImageSlot"),
-      editorCallback: (editor) => insertImageSlot(this.app, editor),
+      editorCallback: (editor) => void insertImageSlot(this.app, editor),
     });
     this.plugin.addCommand({ id: "generate-deck", name: t("cmd.generateDeck"), callback: () => void this.activateGenerateView() });
     this.plugin.addCommand({

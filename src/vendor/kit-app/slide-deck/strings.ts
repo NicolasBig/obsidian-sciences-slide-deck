@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.144.0, src/apps/slide-deck/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Sprachwahl und Platzhalter kommen aus der code-kit-Engine (PROF-OBS-07); die Texte sind plugin-eigen.
 import { defineStrings, getLang, pickLang, setLang, t as kitT, type Lang } from "../../kit/i18n";
 export { getLang, pickLang, setLang, type Lang };
@@ -38,7 +38,6 @@ const EN: Dict = {
   "notice.printFailed": "Print failed.",
   "notice.pdfSaved": "Saved {0}",
   "notice.printModuleFailed": "Saving the PDF failed ({0}); opening the print dialog instead.",
-  "notice.printHint": "Open the file and use Print → Save as PDF.",
   "notice.themeCssLeftOut": "The CSS of the theme file “{0}” was left out. {1}",
   "toolbar.theme": "Theme",
   "toolbar.setTheme": "Set",
@@ -190,7 +189,6 @@ const DE: Dict = {
   "notice.printFailed": "Druck fehlgeschlagen.",
   "notice.pdfSaved": "{0} gespeichert",
   "notice.printModuleFailed": "PDF speichern fehlgeschlagen ({0}); öffne stattdessen den Druckdialog.",
-  "notice.printHint": "Die Datei öffnen und über Drucken → Als PDF sichern.",
   "notice.themeCssLeftOut": "Das CSS der Theme-Datei „{0}“ fehlt. {1}",
   "toolbar.theme": "Theme",
   "toolbar.setTheme": "Setzen",

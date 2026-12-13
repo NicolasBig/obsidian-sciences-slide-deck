@@ -1,7 +1,7 @@
 {
   "source": "obsidian-kit",
-  "version": "0.144.0",
-  "sha": "cf40fc7",
+  "version": "0.151.0",
+  "sha": "9c966b1",
   "vendored": "kit-css.ts, obsidian-mock.ts, window-timers.ts",
   "code_kit_version": "0.105.0",
   "code_kit_sha": "4aa135b",

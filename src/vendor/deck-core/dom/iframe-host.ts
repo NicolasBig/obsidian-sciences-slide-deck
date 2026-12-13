@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.144.0, src/vendor/deck-core/dom/iframe-host.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.151.0, src/vendor/deck-core/dom/iframe-host.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // vendored from deck-core@0.16.0, src/dom/iframe-host.ts — do not hand-edit; re-vendor via tools/sync-deck-core.sh
 // Owns the isolated deck iframe: the pure document assembler (isolatedDeckHtml) and the
 // runtime lifecycle helper (createIsolatedDeckIframe, added in Task 3). No .css/mermaid
