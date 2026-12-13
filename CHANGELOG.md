@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.31.0] — 2026-12-13
+
 ### Added
 
 - Preview, PDF and images show the clear text for Pseudonymizer placeholders while "show clear text" is on there.
