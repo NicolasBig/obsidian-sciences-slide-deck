@@ -25,7 +25,7 @@ Eine Markdown-Notiz in eine Präsentation verwandeln und als PDF oder PNG-Bilder
 - **Live-Vorschau** — rendert die aktive Notiz als Folien-Deck in einer Seitenleiste, skaliert auf die Fensterbreite; ein Klick auf Überlauf-Warnungen springt zur Quellzeile.
 - **Fit-or-warn-Lesbarkeit** — jede Folie skaliert den Inhalt automatisch herunter bis zur konfigurierbaren Lesbarkeits-Untergrenze (`minFontPx`); Folien, die noch kleineren Text bräuchten, werden als überlaufend markiert statt unleserlich zu werden.
 - **Eigenes CSS** — ein optionales CSS-Snippet in den Einstellungen wird an die Deck-Styles in Vorschau und Exporten angehängt, für Branding oder Anpassungen.
-- **PDF-Export** — rendert alle Folien in nativer Auflösung; auf dem Desktop wird die PDF-Datei ohne Druckdialog direkt in den Export-Ordner geschrieben; auf Mobilgeräten (iOS/iPadOS) geht eine eigenständige HTML-Datei an das Teilen-Blatt — von dort kann als PDF gedruckt oder geteilt werden.
+- **PDF-Export** — rendert alle Folien in nativer Auflösung; auf dem Desktop wird die PDF-Datei ohne Druckdialog direkt in den Export-Ordner geschrieben; auf Mobilgeräten (iOS/iPadOS) geht eine fertige PDF-Datei mit einer Seite je Folie (Folien als Bilder) an das Teilen-Blatt.
 - **PNG-Bilderserie-Export** — erfasst jede Folie via `modern-screenshot` und schreibt nummerierte PNGs in einen konfigurierbaren Export-Ordner (Einstellungen, Standard `Slide-Deck-Export/`); typografisch korrekte Wortabstände.
 - **Mobile-Unterstützung** — läuft auf iOS/iPadOS (Obsidian Mobile); alle Desktop-only-APIs sind plattformgesichert.
 - **KaTeX-Mathematik** — Inline- und Display-Mathematik (`$…$` / `$$…$$`) gerendert von KaTeX.
@@ -70,7 +70,7 @@ Eine Markdown-Notiz in eine Präsentation verwandeln und als PDF oder PNG-Bilder
 - **Obsidian ≥ 1.15.1** (`minAppVersion`). API-Schlüssel liegen im Schlüsselbund von Obsidian.
 - **Desktop + Mobile** (`isDesktopOnly: false`) — läuft auf dem Desktop (Windows, macOS, Linux) und auf Mobilgeräten (iOS/iPadOS); Desktop-only-APIs sind plattformgesichert.
 - **PDF-Export auf dem Desktop** schreibt `<Export-Ordner>/<Notizname>.pdf` direkt, eine Seite je Folie in Foliengröße, ohne System-Druckdialog. Scheitert das Speichern, öffnet sich stattdessen der Druckdialog („Als PDF speichern" wählen).
-- **PDF-Export auf Mobile** übergibt eine eigenständige HTML-Datei (`<Notizname>.html`) an das Teilen-Blatt oder öffnet sie, wo es keines gibt, mit der Standard-App des Betriebssystems; von dort kann als PDF gedruckt oder geteilt werden. Die Datei liegt im versteckten Ordner `.slide-deck-export/`, nicht im Export-Ordner.
+- **PDF-Export auf Mobile** übergibt eine fertige PDF-Datei (`<Notizname>.pdf`, eine Seite je Folie, Folien als Bilder) an das Teilen-Blatt oder öffnet sie, wo es keines gibt, mit der Standard-App des Betriebssystems. Die Datei liegt im versteckten Ordner `.slide-deck-export/`, nicht im Export-Ordner.
 - Der PNG-Export schreibt Dateien in einen **konfigurierbaren Export-Ordner** (Einstellungen → Slide Deck → Export-Ordner, Standard `Slide-Deck-Export/`). Der PDF-Export auf dem Desktop schreibt in denselben Ordner (`<Notizname>.pdf`).
 
 ## Installation
@@ -124,7 +124,7 @@ paginate: true
 # Zweite Folie
 ```
 
-4. Mit **Präsentation als PDF exportieren** oder **Präsentation als Bilderserie exportieren** exportieren. Das PDF druckt auf dem Desktop das isolierte Deck direkt; auf Mobile geht eine eigenständige HTML-Datei an das Teilen-Blatt, wo du sie als PDF druckst oder teilst.
+4. Mit **Präsentation als PDF exportieren** oder **Präsentation als Bilderserie exportieren** exportieren. Das PDF druckt auf dem Desktop das isolierte Deck direkt; auf Mobile geht eine fertige PDF-Datei mit einer Seite je Folie (Folien als Bilder) an das Teilen-Blatt.
 
 Das Layout je Folie wählt eine Layout-Direktive — ein HTML-Kommentar in einer eigenen Zeile:
 

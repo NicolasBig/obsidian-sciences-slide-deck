@@ -26,7 +26,7 @@ Turn a Markdown note into a slide deck and export it to PDF or a PNG image serie
 - **Live preview pane** — renders the current note as a slide deck in a side panel, scaled to pane width, with a click-to-source link on overflow warnings.
 - **Fit-or-warn readability** — each slide auto-scales content down to a configurable legibility floor (`minFontPx`); slides that would need smaller text are flagged as overflowing instead of becoming unreadable.
 - **Custom CSS** — an optional CSS snippet in Settings is appended to the deck styles in both preview and exports, for branding or tweaks.
-- **PDF export** — renders all slides at their native resolution; on desktop, writes the PDF file straight into the export folder, no print dialog; on mobile (iOS/iPadOS), hands a self-contained HTML file to the share sheet so you can print or share to PDF from there.
+- **PDF export** — renders all slides at their native resolution; on desktop, writes the PDF file straight into the export folder, no print dialog; on mobile (iOS/iPadOS), hands a finished PDF with one page per slide (slides as images) to the share sheet.
 - **PNG image-series export** — captures each slide via `modern-screenshot` and writes numbered PNGs into a configurable export folder (Settings, default `Slide-Deck-Export/`); typographically accurate inter-word spacing.
 - **Mobile support** — runs on iOS/iPadOS (Obsidian Mobile); all desktop-only APIs are platform-guarded.
 - **KaTeX math** — inline and display math (`$…$` / `$$…$$`) rendered by KaTeX.
@@ -72,7 +72,7 @@ Turn a Markdown note into a slide deck and export it to PDF or a PNG image serie
 - **Obsidian ≥ 1.15.1** (`minAppVersion`). API keys live in Obsidian's secret storage.
 - **Desktop + Mobile** (`isDesktopOnly: false`) — runs on desktop (Windows, macOS, Linux) and on mobile (iOS/iPadOS); desktop-only APIs are platform-guarded.
 - **Desktop PDF export** writes `<export-folder>/<note-name>.pdf` directly, one page per slide at the slide size, without the system print dialog. If saving fails, the system print dialog opens instead (choose "Save as PDF").
-- **Mobile PDF export** hands a self-contained HTML file (`<note-name>.html`) to the share sheet, or opens it with the OS default app where no share sheet is available; from there you can print or share to PDF. The file is kept in the hidden folder `.slide-deck-export/`, not in your export folder.
+- **Mobile PDF export** hands a finished PDF (`<note-name>.pdf`, one page per slide, slides as images) to the share sheet, or opens it with the OS default app where no share sheet is available. The file is kept in the hidden folder `.slide-deck-export/`, not in your export folder.
 - PNG export writes files into a **configurable export folder** (Settings → Slide Deck → Export folder, default `Slide-Deck-Export/`). PDF export on desktop writes into the same folder (`<note-name>.pdf`).
 
 ## Install
@@ -126,7 +126,7 @@ paginate: true
 # Second slide
 ```
 
-4. Export with **Export presentation to PDF** or **Export presentation to image series**. On desktop the PDF is saved into your export folder (no dialog); on mobile a self-contained HTML file is handed to the share sheet, where you print or share it as PDF.
+4. Export with **Export presentation to PDF** or **Export presentation to image series**. On desktop the PDF is saved into your export folder (no dialog); on mobile a finished PDF with one page per slide (slides as images) is handed to the share sheet.
 
 Per-slide layout is chosen with a layout directive — an HTML comment on its own line:
 
