@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/core/generate-deck.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/slide-deck/core/generate-deck.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { extractDeckMarkdown, setDeckTheme, setDeckSource, setDeckModel, hoistDeckSlots } from "../../../deck-core/pure/llm/deck-sanitize";
 import { neutralizeRemoteResources } from "../../../kit/safe-markdown";
 import { secondPassDeck } from "./deck-second-pass";

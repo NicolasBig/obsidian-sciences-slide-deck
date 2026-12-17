@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/core/image/slot-format.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/slide-deck/core/image/slot-format.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isImageFunction, type ImageFunction } from "./functions";
 
 export interface SlotBlock { funktion: ImageFunction | null; prompt: string }

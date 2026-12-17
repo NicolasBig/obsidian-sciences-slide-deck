@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/image/image-api.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/slide-deck/obsidian/image/image-api.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Was slide-deck neben dem Verbraucher-Vertrag des Kits (`image-generation-api`, `readImageGenerationApi`) selbst braucht: die Texte je Fehlgrund und das Ziel des Empty-States. */
 import { IMAGE_API_FAILURES } from "../../../../kit/image-generation-api";
 

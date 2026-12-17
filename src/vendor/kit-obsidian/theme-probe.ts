@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.158.0, src/obsidian/theme-probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/obsidian/theme-probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { App } from "obsidian";
 import { errorMessage } from "../kit/error-message";
 import { parseCssRules, type CssRule } from "../kit/css-rules";

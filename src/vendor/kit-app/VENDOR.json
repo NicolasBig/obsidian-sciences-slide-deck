@@ -1,7 +1,7 @@
 {
   "source": "obsidian-kit",
-  "version": "0.158.0",
-  "sha": "2ccb15f",
+  "version": "0.159.2",
+  "sha": "68b3191",
   "vendored": "slide-deck/*.ts, core/*.ts, obsidian/*.ts, image/*.ts, llm/*.ts",
   "license": "AGPL-3.0-or-later"
 }

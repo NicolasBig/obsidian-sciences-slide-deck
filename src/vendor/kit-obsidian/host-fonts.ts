@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.158.0, src/obsidian/host-fonts.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/obsidian/host-fonts.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Obsidians eigene Schriften in ein isoliertes Dokument (Vorschau, Bild-Export, Druckdatei) mitnehmen. Die Schrift, die das Theme beim Namen nennt, lädt Obsidian im
  *  Hauptdokument per `@font-face`; ein `iframe` oder `foreignObject` kennt sie nicht und fällt auf eine breitere Ersatzschrift (gemessen in 1.15.1: `system-ui`
  *  590,8 gegen 666,5 px). `withHostFonts` setzt die Regeln vor das eigene CSS; eine Datei mit `font-src data:` sperrt die `app:`-URL, darum bettet `embedAppFonts`

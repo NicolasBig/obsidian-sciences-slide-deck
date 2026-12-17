@@ -1,7 +1,7 @@
 {
   "source": "obsidian-kit",
-  "version": "0.158.0",
-  "sha": "2ccb15f",
+  "version": "0.159.2",
+  "sha": "68b3191",
   "vendored": "backend-probe.ts, chat-client.ts, chat-transport.ts, clipboard.ts, clock.ts, collapsible.ts, confirm.ts, share-export.ts, embedding-connection.ts, endpoint-list.ts, endpoint-plumbing.ts, endpoint-secrets.ts, endpoint-source.ts, folder-hide.ts, endpoint-status-text.ts, folder-suggest.ts, setting-body-host.ts, copy-button.ts, help-setting.ts, hub.ts, llm-connection.ts, llm-connection-strings.ts, model-picker.ts, request-section.ts, request-session.ts, secrets.ts, settings_walker.ts, shortcuts-bridge.ts, stream-area.ts, status-indicator.ts, plugin-api.ts, print-to-pdf.ts, anthropic-transport.ts, model-bar.ts, model-bar-strings.ts, thinking-control.ts, create-note.ts, path-reservation.ts, safe-file-name.ts, plugin-settings.ts, plugin-language.ts, open-note.ts, sidebar-view.ts, resolve-link.ts, watch-folder.ts, raster-canvas.ts, cli-actions.ts, theme-scan.ts, obsidian-themes.ts, setting-status.ts, settings-overview.ts, shared-settings.ts, theme-export.ts, theme-probe.ts, theme-settings.ts, theme-source-store.ts, export-output.ts, replace-file-safely.ts, pick-note.ts, pseudonymizer-call.ts, pseudonymizer-call-strings.ts, capability-apis.ts, expose-seam.ts, desktop-require.ts, host-fonts.ts, print-frame.ts",
   "note": "Verbatim snapshot. Never hand-edit. Pins in tools/kit-sync.json, re-vendor via tools/sync-kit.sh (zentrales kit-sync im Dach). version/sha gelten AUSSCHLIESSLICH fuer die unter \"vendored\" gelisteten Dateien. chat-client.ts, endpoint-list.ts, model-picker.ts und endpoint-source.ts tragen EINE mechanische Abweichung: kit-interne Importe von ../pure/* sind auf ../kit/* umgeschrieben (Vendor-Layout). Bei jedem Re-Vendoring reproduzieren; sonst darf nichts abweichen.",
   "license": "AGPL-3.0-or-later"

@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format follows [Keep a 
 
 ## [Unreleased]
 
+### Security
+
+- The endpoint key is only sent over https, to this device, or when the endpoint is allowed in the LLM Endpoint Manager.
+
 ## [0.31.1] — 2026-12-17
 
 ### Fixed

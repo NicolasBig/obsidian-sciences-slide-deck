@@ -1,11 +1,11 @@
 {
   "source": "obsidian-kit",
-  "version": "0.158.0",
-  "sha": "2ccb15f",
-  "code_kit_version": "0.127.2",
+  "version": "0.159.2",
+  "sha": "68b3191",
+  "code_kit_version": "0.129.2",
   "vendored": "endpoint-secret-hook.ts, endpoint-source.ts, filename-sanitizer-source.ts, folder-hide.ts, override-guard.ts, link-target.ts, output-target.ts, shared-settings.ts, vault-path.ts, pseudonymizer-source.ts, image-gen-provider.ts, ocr-provider.ts, describe-provider.ts, vault-crews-source.ts, drawpad-provider.ts, unknown-overrides.ts, image-generation-api.ts, tasknotes-source.ts, pseudonymize-mode.ts, tasknotes-provider.ts, tool-provider.ts, writer.ts, encoding.ts, outline.ts, metrics.ts",
   "note": "Verbatim snapshot aus ZWEI Quellen (obsidian-kit + code-kit); welche Datei woher stammt, sagt ihr eigener Kopf. Never hand-edit. Pins in tools/kit-sync.json, re-vendor via tools/sync-kit.sh (zentrales kit-sync im Dach). version/sha gelten AUSSCHLIESSLICH fuer die unter \"vendored\" gelisteten Dateien.",
-  "code_kit_sha": "d0a5f2f",
-  "code_kit_vendored": "answer-retry.ts, backend-probe.ts, capabilities.ts, data-url.ts, embed-prefix.ts, embeddings-client.ts, endpoint.ts, endpoint_config.ts, endpoint_diagnostics.ts, error-message.ts, error_body.ts, model-choice.ts, model-context.ts, anthropic-wire.ts, model-list-cache.ts, reasoning.ts, redact.ts, safe-markdown.ts, sampling-profiles.ts, secrets.ts, settings.ts, split-list.ts, sse.ts, think-splitter.ts, timeout.ts, ensure-dir.ts, filename-policy.ts, folder-scope.ts, fold-case.ts, rel-path.ts, i18n.ts, css-rules.ts, regexp-escape.ts, is-record.ts, debounce.ts, cli-contract.ts, csp.ts, run-exclusive.ts, theme-registry.ts, text-clip.ts, theme-css-check.ts, css-color.ts, filename-template.ts, num.ts, print-profile.ts, settings_schema.ts, theme-roles.ts, theme-vars.ts, bytes-equal.ts, placeholder.ts, llm-answer.ts, decode-entities.ts, fnv1a.ts, crop.ts, frontmatter-field.ts, iso-date.ts, list-summary.ts, string-list.ts, validate-input.ts, clipboard.ts, remote-resources.ts, leave-tree.ts, collect-css.ts, font-faces.ts",
+  "code_kit_sha": "4a23495",
+  "code_kit_vendored": "answer-retry.ts, backend-probe.ts, capabilities.ts, data-url.ts, embed-prefix.ts, embeddings-client.ts, endpoint.ts, endpoint_config.ts, endpoint_diagnostics.ts, error-message.ts, error_body.ts, model-choice.ts, model-context.ts, anthropic-wire.ts, model-list-cache.ts, reasoning.ts, redact.ts, safe-markdown.ts, sampling-profiles.ts, secrets.ts, settings.ts, split-list.ts, sse.ts, think-splitter.ts, timeout.ts, ensure-dir.ts, filename-policy.ts, folder-scope.ts, fold-case.ts, rel-path.ts, i18n.ts, css-rules.ts, regexp-escape.ts, is-record.ts, debounce.ts, cli-contract.ts, csp.ts, run-exclusive.ts, theme-registry.ts, text-clip.ts, theme-css-check.ts, css-color.ts, filename-template.ts, num.ts, print-profile.ts, settings_schema.ts, theme-roles.ts, theme-vars.ts, bytes-equal.ts, placeholder.ts, llm-answer.ts, decode-entities.ts, fnv1a.ts, crop.ts, frontmatter-field.ts, iso-date.ts, list-summary.ts, string-list.ts, validate-input.ts, loopback.ts, clipboard.ts, remote-resources.ts, leave-tree.ts, collect-css.ts, font-faces.ts",
   "license": "AGPL-3.0-or-later"
 }

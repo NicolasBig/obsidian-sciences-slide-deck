@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/ai-settings-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/slide-deck/obsidian/ai-settings-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Render layer for the AI settings blocks (UI-STANDARD §8): this file only draws. The status line is the kit's
 // status indicator (`buildStatus` / `paintStatus`), used directly by the generate-deck view.
 import { Notice, Setting } from "obsidian";

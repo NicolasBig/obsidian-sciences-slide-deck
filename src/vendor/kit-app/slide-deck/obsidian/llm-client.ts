@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/llm-client.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/slide-deck/obsidian/llm-client.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { LlmConnection, LlmResult } from "../../../kit-obsidian/llm-connection";
 import { t } from "../strings";
 import type { ChatMessage } from "../../../deck-core/pure/llm/deck-prompt";

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.158.0, src/vendor/deck-core/pure/presets/structure.css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/vendor/deck-core/pure/presets/structure.css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // vendored from deck-core@0.16.1, src/pure/presets/structure.css.ts — do not hand-edit; re-vendor via tools/sync-deck-core.sh
 // src/core/presets/structure.css.ts
 /** Shared, theme-independent structural CSS. References only var(--sd-*) tokens.

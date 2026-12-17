@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/llm/connection.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/slide-deck/obsidian/llm/connection.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Verdrahtung der Kit-Verbindung (`createLlmConnection`) mit den Settings DIESES Plugins. Eigene Datei,
 // damit ein Test die echte Zuordnung der Felder trifft (llmEndpoints/choice/request) statt einer Kopie.
 import type { App } from "obsidian";

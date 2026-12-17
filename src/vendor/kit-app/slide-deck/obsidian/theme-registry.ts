@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/theme-registry.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/slide-deck/obsidian/theme-registry.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { type App } from "obsidian";
 import { mergeThemes, listThemes, resolveTheme, type ThemeEntry, type ThemeRegistry } from "../../../deck-core/pure/presets";
 import { builtinThemeEntries, userThemeEntry } from "../../../deck-core/pure/deck-css";

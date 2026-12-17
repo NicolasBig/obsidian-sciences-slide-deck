@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/theme-source.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/slide-deck/obsidian/theme-source.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { App, FileSystemAdapter, Notice } from "obsidian";
 import { normalizeFolder } from "../../../kit/folder-hide";
 import { desktopRequire } from "../../../kit-obsidian/desktop-require";

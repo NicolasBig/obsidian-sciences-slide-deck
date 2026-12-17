@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/generate-deck-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/apps/slide-deck/obsidian/generate-deck-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice, TFile } from "obsidian";
 import type { SlideDeckApp } from "./app";
 import type { DeckGenInput } from "./app";
@@ -271,7 +271,7 @@ export class GeneratePanel implements HubPanel<HubTabId> {
     const key = `${endpoint.url}\n${model}\n${provider ?? ""}`;
     const hit = this.contextCache.get(key);
     if (hit) return hit;
-    const fresh = fetchEndpointContext(endpoint.url, model, endpoint.apiKey, { provider });
+    const fresh = fetchEndpointContext(endpoint.url, model, endpoint.apiKey, { provider, allowInsecureHttp: endpoint.allowInsecureHttp });
     this.contextCache.set(key, fresh);
     void fresh.then((ctx) => { if (ctx === null && this.contextCache.get(key) === fresh) this.contextCache.delete(key); });
     return fresh;

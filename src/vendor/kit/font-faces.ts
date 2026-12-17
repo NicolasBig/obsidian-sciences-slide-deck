@@ -1,4 +1,4 @@
-// vendored from code-kit@0.127.2, src/ts/web/font-faces.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.129.2, src/ts/web/font-faces.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { decodeCssEscapes, parseCssRules, readCssUrls, type CssRule } from "./css-rules";
 import type { CssRuleLike, CssSheetLike, StyleSheetSource } from "./collect-css";
 

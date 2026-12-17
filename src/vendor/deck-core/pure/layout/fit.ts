@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.158.0, src/vendor/deck-core/pure/layout/fit.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.2, src/vendor/deck-core/pure/layout/fit.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // vendored from deck-core@0.16.1, src/pure/layout/fit.ts — do not hand-edit; re-vendor via tools/sync-deck-core.sh
 import type { SlideGeometry } from "../geometry";
 export interface Measured { contentWidth: number; contentHeight: number; }
