@@ -1,15 +1,15 @@
-// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // The plugin's actions at the Obsidian CLI (`slide-deck:<name>`), under the contract of the kit (`cli-actions`).
 // Each action translates parameters into the call the surface makes and the result into an answer; the work itself is in
 // `export.ts`, `frontmatter-writer.ts` and `theme-registry.ts`. The answers are English and do not go through the plugin's i18n.
 import { getFrontMatterInfo, type App, type TFile } from "obsidian";
 import { cliMarkdownFile, cliTargetNote, type CliAction, type CliCall } from "../../../kit-obsidian/cli-actions";
-import { CliActionError, cliStateText, type CliOutcome } from "../../../kit/cli-contract";
+import { readImageGenerationApi } from "../../../kit-obsidian/capability-apis";
+import { CliActionError, cliCount, cliStateText, type CliOutcome } from "../../../kit/cli-contract";
 import { THEME_ALIASES, type ThemeEntry } from "../../../deck-core/pure/presets";
 import { buildThemedDeck, guardCustomCss, loadThemedDeck } from "./export";
 import { setNoteTheme } from "./frontmatter-writer";
 import type { GenerationHandle } from "../core/generate-deck";
-import { readImageApi } from "./image/image-api";
 import type { SlideDeckSettings } from "./settings";
 import type { ThemeStore } from "./theme-registry";
 
@@ -43,11 +43,9 @@ export function cliState(host: CliHost): Record<string, unknown> {
     generation_running: run !== null,
     generation_phase: run ? run.snapshot().phase : "none",
     generation_seconds: run ? Math.max(0, Math.round((Date.now() - run.startedAt) / 1000)) : 0,
-    image_generator_available: readImageApi(host.app) !== null,
+    image_generator_available: readImageGenerationApi(host.app) !== null,
   };
 }
-
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** The theme a caller named, by its key or by a legacy alias. The renderer would silently fall back to kami; the CLI does not. */
 function knownTheme(store: ThemeStore, key: string): ThemeEntry {
@@ -62,7 +60,7 @@ function listThemes(host: CliHost): CliOutcome {
   const themes = host.themeStore.getThemes().map((e) => ({ theme: e.key, label: e.label ?? e.key, source: e.source }));
   const fallback = host.themeStore.resolve(host.settings.defaultTheme).key;
   return {
-    summary: `${plural(themes.length, "theme")}, default ${fallback}.`,
+    summary: `${cliCount(themes.length, "theme")}, default ${fallback}.`,
     details: themes.map((e) => `${e.theme} (${e.source})`),
     effect: "none",
     data: { default_theme: fallback, themes },
@@ -103,7 +101,7 @@ async function check(host: CliHost, call: CliCall): Promise<CliOutcome> {
   const counts = { error: 0, warn: 0, info: 0 };
   for (const w of warnings) counts[w.severity]++;
   return {
-    summary: `${active ? "The active note " : ""}${file.path}: ${plural(deck.slides.length, "slide")}, theme ${theme} (${themeSource}), ${plural(warnings.length, "warning")}.`,
+    summary: `${active ? "The active note " : ""}${file.path}: ${cliCount(deck.slides.length, "slide")}, theme ${theme} (${themeSource}), ${cliCount(warnings.length, "warning")}.`,
     details: [...[customCssNotice, themeCssNotice].flatMap((n) => (n === null ? [] : [cliStateText(n)])), ...warnings.map((w) => `slide ${w.slide} [${w.severity}] ${w.kind}: ${w.message}`)],
     effect: "none",
     data: {

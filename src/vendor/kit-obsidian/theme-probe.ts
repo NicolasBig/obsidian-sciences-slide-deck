@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/obsidian/theme-probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.158.0, src/obsidian/theme-probe.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { App } from "obsidian";
 import { errorMessage } from "../kit/error-message";
 import { parseCssRules, type CssRule } from "../kit/css-rules";
@@ -30,6 +30,10 @@ import type { ThemeValues, ThemeVariant } from "../kit/theme-roles";
  *  (Länge und Prüfsumme des Theme-Textes), danach wird sie entfernt. Steht sie beim nächsten Aufruf für denselben Text noch da, wird das Fenster nicht gelesen: es gilt der Rückfall mit Hinweis,
  *  bis sich der Theme-Text ändert. Grenzen: ein Absturz, den nur ein Snippet auslöst, sperrt ebenfalls bis zum nächsten Theme-Wechsel; wer dazwischen ein anderes Theme liest, verliert die
  *  Marke und stürzt beim Zurückwechseln noch einmal ab. Ohne `app` (oder mit werfendem Speicher) wird ungesichert gelesen.
+ *  Gemessen (1.15.1): mit einem Theme, das beim Lesen hängt, und SIGKILL der ganzen App nach 3, 8 und 30 s steht die Marke beim Neustart, der Rückfall kommt in 31–42 ms (Welle 47); ein abgestürzter Renderer
+ *  verliert sie nicht, auch direkt nach dem Setzen (Welle 48). **Verloren geht sie, wenn die ganze App binnen etwa einer Sekunde nach dem Setzen endet** (SIGKILL nach 100, 300 und 1000 ms: fort): `localStorage` schreibt
+ *  verzögert auf die Platte. Hingenommen, weil Theme-CSS nur den Renderer trifft, nicht den Prozess, der den Speicher hält. Eine Datei im Vault hielte auch dann, bei jedem Lesen um den Preis eines Schreibens in den
+ *  Konfigurationsordner.
  *
  *  **Rückfall im Fenster:** kein Wert, keine einzige der Variablen, die das Theme selbst mit festem Wert am `body` deklariert, oder das Summenbudget ist überschritten.
  *

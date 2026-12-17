@@ -1,6 +1,7 @@
-// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/obsidian/theme-source.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/theme-source.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { App, FileSystemAdapter, Notice } from "obsidian";
 import { normalizeFolder } from "../../../kit/folder-hide";
+import { desktopRequire } from "../../../kit-obsidian/desktop-require";
 import { ensureDir } from "../../../kit/ensure-dir";
 import { reservePath } from "../../../kit-obsidian/path-reservation";
 
@@ -33,12 +34,7 @@ export function revealFolder(app: App, folder: string): void {
   const dir = normalizeFolder(folder);
   if (!(adapter instanceof FileSystemAdapter)) { new Notice(dir); return; }
   const full = `${adapter.getBasePath()}/${dir}`;
-  try {
-    // Desktop-only plugin; electron is marked external by esbuild. Dynamic require keeps it lazy.
-    // window.require is the CJS loader Obsidian/Electron exposes in the renderer process.
-    const { shell } = (window as unknown as { require: (m: string) => { shell: { openPath: (p: string) => Promise<string> } } }).require("electron");
-    void shell.openPath(full);
-  } catch {
-    new Notice(full);
-  }
+  const electron = desktopRequire<{ shell: { openPath: (p: string) => Promise<string> } }>("electron");
+  if (electron === null) { new Notice(full); return; }
+  void electron.shell.openPath(full);
 }

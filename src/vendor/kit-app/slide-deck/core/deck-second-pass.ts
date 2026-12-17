@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/core/deck-second-pass.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/core/deck-second-pass.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { renderMarkdown } from "../../../deck-core/pure/render/md2html";
 import { parseDeck } from "../../../deck-core/pure/slide-model";
 import { mermaidLoadsRemote, neutralizeModelMarkdown } from "../../../kit/safe-markdown";

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/styles.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/styles.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Der Stil der App (Welle 42, aus slide-deck `styles.css`; nur die Backticks in den Kommentaren sind entfallen, `tests/kit-css-literal.test.ts`): eigene Regeln (Präfix sd-) und die Kopien der Kit-Konstanten. Das Kit injiziert kein CSS:
 // `styles.css` im Plugin ist die Kopie dieser Konstante. Reines Literal; nicht über den Index exportiert (sonst läge es doppelt in main.js).
 export const SLIDE_DECK_CSS = `/* Preview chrome — minimal host styles for the Obsidian leaf view.
@@ -562,9 +562,11 @@ button.okit-hub-more.is-hidden { display: none; }
 .okit-overview-jump .setting-item-control { flex: 0 0 auto; gap: var(--size-4-2); }
 .okit-overview-value { color: var(--text-muted); font-size: var(--font-ui-small); max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .okit-overview-chevron { display: flex; color: var(--text-muted); }
-.is-phone .setting-item.okit-overview-jump { flex-direction: row; align-items: center; }
-.is-phone .setting-item.okit-overview-jump .setting-item-info { flex: 1 1 0; min-width: 0; }
-.is-phone .setting-item.okit-overview-jump .setting-item-control { width: auto; justify-content: flex-end; }
+.okit-overview-jump .okit-status-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; white-space: nowrap; }
+.setting-item.okit-overview-jump { align-items: center; }
+.is-phone .modal .setting-item.okit-overview-jump { flex-direction: row; align-items: center; }
+.is-phone .modal .setting-item.okit-overview-jump .setting-item-info { flex: 1 1 0; min-width: 0; }
+.is-phone .modal .setting-item.okit-overview-jump .setting-item-control { width: auto; justify-content: flex-end; }
 /* Kit: theme-settings (THEME_SETTINGS_CSS, obsidian-kit 0.133.0) — die Zeilen „Themen-Ordner“ und „Eigenes CSS“ mit ihren Warnzeilen; der Status-Indikator steht oben. */
 .okit-theme-setting, .okit-theme-css-setting { flex-wrap: wrap; }
 .okit-theme-setting > .setting-item-info { flex: 1 1 0; }
@@ -582,4 +584,14 @@ button.okit-hub-more.is-hidden { display: none; }
 .okit-setting-status { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--size-4-1); margin-top: var(--size-4-1); }
 .okit-setting-status:empty { display: none; }
 .okit-setting-status .okit-status-label { overflow-wrap: anywhere; }
+
+/* Kit: print-frame (PRINT_FRAME_CSS) — der Rahmen des Druckdialogs; slide-deck baut seinen Rahmen mit deck-core, die Regel gehört zur Importmenge. */
+.okit-print-frame {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  border: 0;
+}
 `;

@@ -1,5 +1,5 @@
-// vendored from obsidian-kit@0.151.0, src/vendor/deck-core/pure/theme-key.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-// vendored from deck-core@0.16.0, src/pure/theme-key.ts — do not hand-edit; re-vendor via tools/sync-deck-core.sh
+// vendored from obsidian-kit@0.158.0, src/vendor/deck-core/pure/theme-key.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from deck-core@0.16.1, src/pure/theme-key.ts — do not hand-edit; re-vendor via tools/sync-deck-core.sh
 import type { MermaidTheme } from "./presets";
 
 /** Theme key = the .css file's name without its extension, verbatim (frontmatter "theme:" value). */

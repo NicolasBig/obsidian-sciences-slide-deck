@@ -1,9 +1,10 @@
-// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/obsidian/image/slot-card.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/image/slot-card.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { setIcon } from "obsidian";
 import type { SlideDeckApp } from "../app";
 import { t } from "../../strings";
 import { parseSlot, SLOT_LANG } from "../../core/image/slot-format";
-import { readImageApi, LOCAL_IMAGE_GENERATOR_URL } from "./image-api";
+import { readImageGenerationApi } from "../../../../kit-obsidian/capability-apis";
+import { LOCAL_IMAGE_GENERATOR_URL } from "./image-api";
 import { cardVm, type CardState, type CardVm } from "../../core/image/slot-card-model";
 
 /** Der eigene Maler derselben §8-Vokabel. Bewusst NICHT `paintStatus` des Kit-Status-Indikators
@@ -62,7 +63,7 @@ export function registerSlotCard(plugin: SlideDeckApp): void {
     // beim Rendern zu lesen ist billig und zeigt Mobile/ohne-LIG sofort den Empty-State statt
     // eines einladenden Knopfs, der erst nach dem Klick in eine Sackgasse fuehrt. Beim Klick
     // wird trotzdem erneut gelesen (in plugin.runSlot) — der Ablauf aendert sich nicht.
-    let state: CardState = readImageApi(plugin.app) ? { kind: "idle" } : { kind: "unavailable" };
+    let state: CardState = readImageGenerationApi(plugin.app) ? { kind: "idle" } : { kind: "unavailable" };
     const zeichne = (): void => renderCard(el, cardVm(block, state), () => {
       // G4: den Knopf SOFORT sperren, nicht erst nach dem ersten await in runSlot — sonst
       // startet ein Doppelklick zwei Laeufe.

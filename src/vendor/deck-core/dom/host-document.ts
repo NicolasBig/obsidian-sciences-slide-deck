@@ -1,5 +1,5 @@
-// vendored from obsidian-kit@0.151.0, src/vendor/deck-core/dom/host-document.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-// vendored from deck-core@0.16.0, src/dom/host-document.ts — do not hand-edit; re-vendor via tools/sync-deck-core.sh
+// vendored from obsidian-kit@0.158.0, src/vendor/deck-core/dom/host-document.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from deck-core@0.16.1, src/dom/host-document.ts — do not hand-edit; re-vendor via tools/sync-deck-core.sh
 // What this layer actually needs from a document.
 //
 // `deck-core` is host-agnostic on purpose: the same renderer serves an Obsidian

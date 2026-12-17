@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/obsidian/image/insert-slot.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/image/insert-slot.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { App, Editor } from "obsidian";
 import { pickItem } from "../../../../kit-obsidian/pick-note";
 import { t } from "../../strings";

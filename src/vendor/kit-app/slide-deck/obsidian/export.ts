@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/obsidian/export.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/export.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice, Platform, type App, type TFile } from "obsidian";
 import { domToCanvas } from "modern-screenshot";
 import { PdfWriter } from "../../../kit/pdf/writer";
@@ -7,13 +7,13 @@ import { loadDeck, type LoadedDeck } from "./adapter";
 import { buildIsolatedDeck } from "../../../deck-core/dom/render-dom";
 import { createIsolatedDeckIframe, isolatedDeckHtml } from "../../../deck-core/dom/iframe-host";
 import { PRINT_CSS } from "../../../deck-core/dom/chrome-css";
+import { printViaFrame } from "../../../kit-obsidian/print-frame";
 import { isDesktopPrintAvailable, printHtmlToPdf, PrintToPdfError } from "../../../kit-obsidian/print-to-pdf";
 import { geometryFor } from "../../../deck-core/pure/geometry";
 import { getLang, t } from "../strings";
 import { checkThemeCss } from "../../../kit/theme-css-check";
-import { readCssUrls } from "../../../kit/css-rules";
-import { bytesToBase64 } from "../../../kit/data-url";
 import { CSP_LOOSE_FILE } from "../../../kit/csp";
+import { embedAppFonts, withHostFonts } from "../../../kit-obsidian/host-fonts";
 import { shareExport, shareExportStrings } from "../../../kit-obsidian/share-export";
 import { themeFileNotice } from "./theme-registry";
 import { EXPORT_THEME_STRINGS_DE, EXPORT_THEME_STRINGS_EN, exportThemeProblemText } from "../../../kit-obsidian/theme-export";
@@ -22,48 +22,6 @@ import type { ThemeRegistry } from "../../../deck-core/pure/presets";
 import { writeExportOutput } from "../../../kit-obsidian/export-output";
 import { normalizeVaultDir } from "../../../kit/vault-path";
 import { sanitizeBase } from "../../../kit/filename-template";
-import { collectFontFaces } from "../../../kit/font-faces";
-import type { StyleSheetSource } from "../../../kit/collect-css";
-
-/** Schriften, die Obsidian im Hauptdokument per `@font-face` laedt und die Themes beim Namen nennen (deck-core-Presets: `"Inter", system-ui, …`). */
-export const HOST_FONT_FAMILIES: readonly string[] = ["Inter"];
-
-/** Das eigene CSS des Nutzers mit Obsidians `@font-face`-Regeln fuer `HOST_FONT_FAMILIES` davor, fuer Vorschau, Messung und Export.
- *  Ohne sie faellt der Inter-Stack im isolierten Deck auf `system-ui`, und modern-screenshot setzt `system-ui` im foreignObject-Bild
- *  breiter als die Vorschau (Obsidian 1.15.1: 590,8 gegen 666,5 px); mit ihnen rendern Vorschau, Fit-Messung und PNG dieselbe Inter.
- *  Die Policy der Exportdatei (`font-src data:`) sperrt die `app:`-URL: das Druckmodul am Desktop bekommt die Schrift deshalb eingebettet
- *  ({@link embedAppFonts}). Das mobile Raster-PDF rendert wie der PNG-Export. */
-export function withHostFonts(doc: StyleSheetSource, customCss: string): string {
-  const { css } = collectFontFaces(doc, HOST_FONT_FAMILIES);
-  return css === "" ? customCss : `${css}\n${customCss}`;
-}
-
-/** Ersetzt jedes `url("app://….woff2")` im CSS durch eine `data:`-URL mit den Bytes der Datei, damit die gedruckte Datei Obsidians Schrift
- *  traegt, ohne die Policy zu oeffnen. Nur Schriftdateien unter `app:`; was sich nicht lesen laesst, bleibt stehen (dann die Systemschrift). */
-export async function embedAppFonts(css: string, load: (url: string) => Promise<Uint8Array> = loadBytes): Promise<string> {
-  const calls = readCssUrls(css).calls.filter((c) => c.closed && /^app:[^?#]*\.woff2(?:[?#].*)?$/i.test(c.value));
-  const loaded = new Map<string, string | null>();
-  for (const { value } of calls) {
-    if (loaded.has(value)) continue;
-    try { loaded.set(value, `data:font/woff2;base64,${bytesToBase64(await load(value))}`); } catch { loaded.set(value, null); }
-  }
-  let out = "";
-  let at = 0;
-  for (const call of calls) {
-    const data = loaded.get(call.value);
-    if (!data) continue;
-    out += `${css.slice(at, call.start)}url("${data}")`;
-    at = call.end;
-  }
-  return out + css.slice(at);
-}
-
-/** Liest eine `app:`-URL aus Obsidians eigenem Paket. `requestUrl` kennt das Schema nicht, deshalb `fetch` des Fensters; es verlaesst den Rechner nicht. */
-async function loadBytes(url: string): Promise<Uint8Array> {
-  const response = await window.fetch(url);
-  if (!response.ok) throw new Error(String(response.status));
-  return new Uint8Array(await response.arrayBuffer());
-}
 
 /** Apply an explicit theme override (the toolbar's ephemeral try-on) onto a loaded deck. */
 function withTheme(deck: SlideDeck, themeOverride?: string): SlideDeck {
@@ -153,24 +111,11 @@ async function shareDeckPdf(app: App, doc: Document, file: TFile | null, built: 
   await shareExport(app, pdf.build(), { dir: SHARE_DIR, fileName: `${sanitizeBase(file?.basename ?? "deck", "deck")}.pdf`, mime: "application/pdf", strings: shareExportStrings(getLang() === "de" ? "de" : "en") });
 }
 
-/** Rueckfall des Desktop-Exports: den isolierten iframe ueber den Druckdialog des Systems drucken.
- *  `allow-modals` braucht `contentWindow.print()` an einem Rahmen mit `sandbox`. */
-async function printViaIframe(doc: Document, win: Window, slidesHtml: string[], css: string, geo: { width: number; height: number }): Promise<void> {
+/** Rueckfall des Desktop-Exports: den isolierten iframe ueber den Druckdialog des Systems drucken (Kit `printViaFrame`: Aufraeumen nach `afterprint`, Netz nach 60 s,
+ *  ein zweiter Druck beendet den ersten). `allow-modals` braucht `contentWindow.print()` an einem Rahmen mit `sandbox`; der Rahmen wartet schon auf Laden und Schriften. */
+async function printViaIframe(doc: Document, slidesHtml: string[], css: string, geo: { width: number; height: number }): Promise<void> {
   const host = await createIsolatedDeckIframe(doc, { css, extraCss: PRINT_CSS(geo.width, geo.height), bodyHtml: slidesHtml.join(""), width: geo.width, sandbox: "allow-same-origin allow-modals" });
-  const frameWin = host.iframe.contentWindow;
-  let done = false;
-  let safetyTimer: ReturnType<typeof win.setTimeout> | undefined;
-  const cleanup = () => {
-    if (done) return;
-    done = true;
-    if (safetyTimer !== undefined) win.clearTimeout(safetyTimer);
-    frameWin?.removeEventListener("afterprint", cleanup);
-    host.dispose();
-  };
-  // afterprint fires on the printed window — the iframe's own contentWindow, not the parent.
-  frameWin?.addEventListener("afterprint", cleanup);
-  win.setTimeout(() => { try { frameWin?.print(); } catch { new Notice(t("notice.printFailed")); cleanup(); } }, 200);
-  safetyTimer = win.setTimeout(cleanup, 60000);
+  printViaFrame(host.iframe, { doc, dispose: () => host.dispose(), onError: () => { new Notice(t("notice.printFailed")); } });
 }
 
 /** Der Export-Ordner der Einstellung als Vault-Pfad; leer (auch nur Schrägstriche) heißt Vorgabeordner, nicht Vault-Wurzel. */
@@ -186,7 +131,7 @@ async function writeExportFile(app: App, bytes: Uint8Array, folder: string, base
 
 /** `mobile` waehlt zwischen den Zweigen (Raster-PDF ans Teilen-Blatt oder Desktop-Druck: Kit-Druckmodul, sonst Druck des iframe); `printer` ersetzt das Kit-Modul in Tests und im GUI-Smoke; der
  *  Vorgabewert ist die Plattform, nur der GUI-Smoke (PD1) gibt ihn vor, weil `emulateMobile` `Platform.isDesktopApp` nicht aendert. */
-export async function exportPdf(app: App, doc: Document, win: Window, file: TFile | null, registry: ThemeRegistry, defaults?: Partial<DeckDirectives>, customCss = "", themeOverride?: string, exportFolder = "Slide-Deck-Export", mobile = !Platform.isDesktopApp, printer: typeof printHtmlToPdf = printHtmlToPdf): Promise<void> {
+export async function exportPdf(app: App, doc: Document, _win: Window, file: TFile | null, registry: ThemeRegistry, defaults?: Partial<DeckDirectives>, customCss = "", themeOverride?: string, exportFolder = "Slide-Deck-Export", mobile = !Platform.isDesktopApp, printer: typeof printHtmlToPdf = printHtmlToPdf): Promise<void> {
  try {
   const loaded = await loadThemedDeck(app, file, defaults, registry, themeOverride, true);
   if (!loaded || loaded.deck.slides.length === 0) { new Notice(t("notice.noActiveNote")); return; }
@@ -211,7 +156,7 @@ export async function exportPdf(app: App, doc: Document, win: Window, file: TFil
       new Notice(t("notice.printModuleFailed", e.kind));
     }
   }
-  await printViaIframe(doc, win, slidesHtml, css, geo);
+  await printViaIframe(doc, slidesHtml, css, geo);
  } catch (e) { new Notice(t("notice.exportFailed", String(e))); }
 }
 

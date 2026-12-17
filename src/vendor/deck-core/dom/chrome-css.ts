@@ -1,5 +1,5 @@
-// vendored from obsidian-kit@0.151.0, src/vendor/deck-core/dom/chrome-css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-// vendored from deck-core@0.16.0, src/dom/chrome-css.ts — do not hand-edit; re-vendor via tools/sync-deck-core.sh
+// vendored from obsidian-kit@0.158.0, src/vendor/deck-core/dom/chrome-css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from deck-core@0.16.1, src/dom/chrome-css.ts — do not hand-edit; re-vendor via tools/sync-deck-core.sh
 // Preview-only and print-only CSS, injected into the ISOLATED deck iframes (never the
 // themed parent). Hardcoded colors mirror styles.css's var(..., fallback) values, because
 // inside the iframe there are no Obsidian theme variables to resolve.

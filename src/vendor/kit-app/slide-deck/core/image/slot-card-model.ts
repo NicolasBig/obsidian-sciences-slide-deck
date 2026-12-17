@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/core/image/slot-card-model.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/core/image/slot-card-model.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { t } from "../../strings";
 import type { SlotBlock } from "./slot-format";
 import { failureKey, type ImageFailure } from "../../obsidian/image/image-api";

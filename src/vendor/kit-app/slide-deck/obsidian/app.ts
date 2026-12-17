@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice, normalizePath, type App, type MarkdownPostProcessorContext, type Plugin } from "obsidian";
 import { errorMessage } from "../../../kit/error-message";
 import { initPluginLanguage } from "../../../kit-obsidian/plugin-language";
@@ -27,7 +27,8 @@ import { buildDeckPrompt } from "../../../deck-core/pure/llm/deck-prompt";
 import { getAuthoringContract } from "../../../deck-core/pure/constraints/contract";
 import { registerSlotCard } from "./image/slot-card";
 import type { CardState } from "../core/image/slot-card-model";
-import { readImageApi, ensureReady } from "./image/image-api";
+import { readImageGenerationApi } from "../../../kit-obsidian/capability-apis";
+import { ensureImageGenerationReady } from "../../../kit/image-generation-api";
 import { parseSlot, filledMarkdown, replaceSlot, findSlotOnce, fenceSlot } from "../core/image/slot-format";
 import { buildRequest } from "../core/image/functions";
 import { insertImageSlot } from "./image/insert-slot";
@@ -146,7 +147,7 @@ export class SlideDeckApp {
   }
 
   async runSlot(source: string, ctx: MarkdownPostProcessorContext, onState: (s: CardState) => void): Promise<void> {
-    const api = readImageApi(this.app);
+    const api = readImageGenerationApi(this.app);
     if (!api) { onState({ kind: "unavailable" }); return; }
     // Der Vertrag von local-image-generator sagt zu, dass seine Aufrufe nicht werfen — aber
     // ein FREMDES Plugin kann trotzdem werfen, und ohne dieses try bliebe die Karte fuer den
@@ -170,7 +171,7 @@ export class SlideDeckApp {
         return;
       }
 
-      const status = await ensureReady(api);
+      const status = await ensureImageGenerationReady(api);
       if (!status.ready) {
         // `reason` ist UNABHAENGIG von `ready` typisiert — `ready:false, reason:null` ist eine
         // gueltige Kombination und darf NICHT durchfallen: das Backend hat sich gerade selbst
@@ -188,6 +189,7 @@ export class SlideDeckApp {
         onProgress: (pct, phase) => onState({ kind: "running", phase, pct }) });
       if (!res.ok) {
         if (res.reason === "failed") onState({ kind: "error", message: t("image.fail.failed", res.message) });
+        else if (res.reason === "aborted" || res.reason === "unsupported") onState({ kind: "error", message: t("image.fail.failed", res.reason) });
         else onState({ kind: "blocked", reason: res.reason });
         return;
       }

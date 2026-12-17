@@ -1,8 +1,9 @@
-// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/obsidian/generate-deck-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/generate-deck-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice, TFile } from "obsidian";
 import type { SlideDeckApp } from "./app";
 import type { DeckGenInput } from "./app";
 import { fetchEndpointContext } from "../../../kit-obsidian/backend-probe";
+import { firstFreeName } from "../../../kit/filename-policy";
 import type { EndpointConfig } from "../../../kit/endpoint_config";
 import type { ModelContext } from "../../../kit/model-context";
 import { frontmatterRange } from "../../../deck-core/pure/llm/deck-sanitize";
@@ -315,7 +316,7 @@ export class GeneratePanel implements HubPanel<HubTabId> {
       const body = stripNoteFrontmatter(raw);
       const slideTarget: number | "auto" = this.countSel.value === "auto" ? "auto" : Number(this.countSel.value);
       let targetPath = `${this.targetBase(source)}.md`;
-      if (!this.replace) { let n = 2; while (this.existsAt(targetPath)) { targetPath = `${this.targetBase(source)} ${n}.md`; n++; } }
+      if (!this.replace) targetPath = firstFreeName(targetPath, "file", (p) => this.existsAt(p));
       const input: DeckGenInput = {
         sourceBody: body, slideTarget, hint: this.hintInput.value, themeKey: this.themeSel.value,
         model: this.model(), targetPath, replace: this.replace,

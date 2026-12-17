@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/obsidian/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { App, Notice, PluginSettingTab, Setting, type SettingDefinitionItem, type SettingDefinitionRender } from "obsidian";
 import type { SlideDeckApp } from "./app";
 import { t, getLang } from "../strings";
@@ -14,6 +14,7 @@ import { installSettingsOverviewRefresh, settingsOverviewDefinitions, type Setti
 import { exportThemeSettingStrings } from "../../../kit-obsidian/theme-export";
 import { resolveThemeSettingStrings, themeSettingDefinitions } from "../../../kit-obsidian/theme-settings";
 import { writeClipboard } from "../../../kit/clipboard";
+import { parseNumberControl } from "../../../kit/num";
 import { mergeSettings } from "../../../kit/settings";
 import { fillMissingRowModels, migrateEndpointList, type EndpointConfig } from "../../../kit/endpoint_config";
 import { sanitizeChoice, type EndpointChoice } from "../../../kit/endpoint-source";
@@ -266,10 +267,10 @@ export class SlideDeckSettingTab extends PluginSettingTab {
     const s = this.plugin.settings;
     switch (key) {
       case "defaultTheme": s.defaultTheme = String(value); break;
-      case "minFontPx": { const n = Number(value); if (Number.isFinite(n) && n > 0) s.minFontPx = n; break; }
-      case "imageScale": { const n = Number(value); if (Number.isFinite(n) && n > 0) s.imageScale = n; break; }
+      case "minFontPx": { const n = parseNumberControl(String(value), { min: 1 }); if (n !== null) s.minFontPx = n; break; }
+      case "imageScale": { const n = parseNumberControl(String(value), { min: 1 }); if (n !== null) s.imageScale = n; break; }
       case "exportFolder": s.exportFolder = String(value).trim() || DEFAULT_SETTINGS.exportFolder; break;
-      case "llmMaxTokens": { const n = Number(value); if (Number.isFinite(n) && n > 0) s.llmMaxTokens = Math.floor(n); break; }
+      case "llmMaxTokens": { const n = parseNumberControl(String(value), { min: 256, integer: true }); if (n !== null) s.llmMaxTokens = n; break; }
       // `saveSettings` zieht das Ausblenden des Ordners nach.
       case "hideThemesFolder": s.hideThemesFolder = Boolean(value); break;
       default: return;

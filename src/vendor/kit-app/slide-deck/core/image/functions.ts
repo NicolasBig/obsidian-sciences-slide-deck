@@ -1,6 +1,6 @@
-// vendored from obsidian-kit@0.151.0, src/apps/slide-deck/core/image/functions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.158.0, src/apps/slide-deck/core/image/functions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { splitList } from "../../../../kit/split-list";
-import type { ImageCapabilities, ImageRequest } from "../../obsidian/image/image-api";
+import type { ImageApiCapabilities, ImageApiRequest } from "../../../../kit/image-generation-api";
 import type { SlotBlock } from "./slot-format";
 
 /** Die Bildfunktions-Taxonomie: welche Rolle ein Bild auf einer Folie spielt.
@@ -58,13 +58,13 @@ export function composePrompt(prompt: string, suffix: string): string {
  *  ein Feld, das nichts bewirkt, waere eine Attrappe. */
 export function buildRequest(
   block: SlotBlock,
-  caps: ImageCapabilities,
+  caps: ImageApiCapabilities,
   overrides: Partial<Record<ImageFunction, string>>,
-): ImageRequest {
+): ImageApiRequest {
   if (!block.funktion) return { prompt: block.prompt };
   const suffix = overrides[block.funktion] ?? DEFAULT_SUFFIXES[block.funktion];
   const negativ = DEFAULT_NEGATIVES[block.funktion];
-  const req: ImageRequest = { prompt: composePrompt(block.prompt, suffix) };
+  const req: ImageApiRequest = { prompt: composePrompt(block.prompt, suffix) };
   if (caps.negativePrompt && negativ) req.negativePrompt = negativ;
   return req;
 }

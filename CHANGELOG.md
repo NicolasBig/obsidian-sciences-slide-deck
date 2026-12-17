@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format follows [Keep a 
 
 ## [Unreleased]
 
+### Fixed
+
+- `aspect: "4:3"` and quoted theme names in a deck's frontmatter take effect (deck-core 0.16.1).
+
 ## [0.31.0] — 2026-12-13
 
 ### Added
