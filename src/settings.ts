@@ -1,7 +1,7 @@
-import { App, Notice, PluginSettingTab, Setting, type SettingDefinitionItem } from "obsidian";
+import { AbstractInputSuggest, App, Notice, PluginSettingTab, Setting, type SettingDefinitionItem } from "obsidian";
 import type SlideDeckPlugin from "./main";
 import { t } from "./i18n";
-import { setBibliographyPath } from "./citations";
+import { bibliographySource, libraryCount, setBibliographyPath } from "./citations";
 import { revealFolder, writeThemeCss } from "./theme-source";
 import { THEME_ALIASES } from "./vendor/deck-core/pure/presets";
 import { githubHelpUrls, helpSettingDefinition } from "./vendor/kit-obsidian/help-setting";
@@ -101,7 +101,7 @@ export class SlideDeckSettingTab extends PluginSettingTab {
           { name: t("settings.hideFolder.name"), desc: t("settings.hideFolder.desc"),
             control: { type: "toggle", key: "hideThemesFolder" } },
           { name: t("settings.bibliography.name"), desc: t("settings.bibliography.desc"),
-            control: { type: "text", key: "bibliography", placeholder: "Literature/zotero/library.json" } },
+            render: (setting) => this.renderBibliography(setting) },
           { name: t("settings.customCss.name"), desc: t("settings.customCss.desc"),
             control: { type: "textarea", key: "customCss" } },
         ],
@@ -148,7 +148,6 @@ export class SlideDeckSettingTab extends PluginSettingTab {
       case "themesFolder": return s.themesFolder;
       case "hideThemesFolder": return s.hideThemesFolder;
       case "customCss": return s.customCss;
-      case "bibliography": return s.bibliography;
       default: return undefined;
     }
   }
@@ -162,7 +161,6 @@ export class SlideDeckSettingTab extends PluginSettingTab {
       case "imageScale": { const n = Number(value); if (Number.isFinite(n) && n > 0) s.imageScale = n; break; }
       case "exportFolder": s.exportFolder = String(value).trim() || DEFAULT_SETTINGS.exportFolder; break;
       case "customCss": s.customCss = String(value); break;
-      case "bibliography": s.bibliography = String(value).trim(); setBibliographyPath(s.bibliography); break;
       case "themesFolder":
         s.themesFolder = String(value).trim() || DEFAULT_SETTINGS.themesFolder;
         await this.plugin.saveSettings();
@@ -191,6 +189,31 @@ export class SlideDeckSettingTab extends PluginSettingTab {
   }
 
   /** Export any theme as an editable `.css` starting point (dropdown picks which). */
+  /** Sciences slide deck: the CSL-JSON library, picked among the vault's .json files, with a line telling
+   *  which file is used and how many references it holds (or why none). */
+  private renderBibliography(setting: Setting): void {
+    const status = setting.descEl.createDiv({ cls: "sd-bib-status" });
+    const show = async () => {
+      const src = bibliographySource(this.app);
+      if (!src) { status.setText(t("settings.bibliography.none")); return; }
+      if (src.outside) { status.setText(t("settings.bibliography.outside", src.path)); return; }
+      const n = await libraryCount(this.app, src.path);
+      if (n === null) status.setText(t("settings.bibliography.unreadable", src.path));
+      else status.setText(t(src.from === "pandoc" ? "settings.bibliography.fromPandoc" : "settings.bibliography.using", src.path, n));
+    };
+    setting.addText((text) => {
+      text.setPlaceholder(t("settings.bibliography.placeholder")).setValue(this.plugin.settings.bibliography)
+        .onChange(async (v) => {
+          this.plugin.settings.bibliography = v.trim();
+          setBibliographyPath(this.plugin.settings.bibliography);
+          await this.plugin.saveSettings();
+          await show();
+        });
+      new JsonFileSuggest(this.app, text.inputEl);
+    });
+    void show();
+  }
+
   private renderExportTheme(setting: Setting): void {
     const themes = this.plugin.themeStore.getThemes();
     let exportPick = themes[0]?.key ?? "default";
@@ -208,5 +231,20 @@ export class SlideDeckSettingTab extends PluginSettingTab {
    *  fallback that method does not exist, so re-run our imperative display() instead. */
   private refreshUi(): void {
     refreshSettingsTab(this, () => this.renderImperative());
+  }
+}
+
+/** Suggests the vault's .json files (the CSL-JSON library of the citations). */
+class JsonFileSuggest extends AbstractInputSuggest<string> {
+  constructor(app: App, private inputEl2: HTMLInputElement) { super(app, inputEl2); }
+  getSuggestions(query: string): string[] {
+    const q = query.toLowerCase();
+    return this.app.vault.getFiles().filter((f) => f.extension === "json" && f.path.toLowerCase().includes(q)).map((f) => f.path).slice(0, 30);
+  }
+  renderSuggestion(path: string, el: HTMLElement): void { el.setText(path); }
+  selectSuggestion(path: string): void {
+    this.setValue(path);
+    this.inputEl2.dispatchEvent(new Event("input"));
+    this.close();
   }
 }

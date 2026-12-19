@@ -1,7 +1,7 @@
 {
   "id": "slide-deck-html",
   "name": "Sciences slide deck",
-  "version": "0.27.0",
+  "version": "0.27.1",
   "minAppVersion": "1.11.4",
   "description": "Turn a Markdown note into a slide deck for scientific talks, with live readability checks, and export it to PDF, PNG images, a standalone HTML presentation with videos and 3D molecules, or PowerPoint.",
   "author": "Nicolas Bigot (fork) — d'après Johannes Kaindl",

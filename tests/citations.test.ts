@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { citeDeck, natureRef, type CslItem } from "../src/citations";
+import { bibliographySource, citeDeck, natureRef, setBibliographyPath, type CslItem } from "../src/citations";
+import type { App } from "obsidian";
 import { parseDeck } from "../src/vendor/deck-core/pure/slide-model";
 
 const lib: Record<string, CslItem> = {
@@ -34,5 +35,16 @@ describe("citations", () => {
     citeDeck(deck, look);
     expect(deck.slides[0].regions[0]).toContain("[@nope]");
     expect(deck.slides[0].directiveWarnings[0].message).toContain("@nope");
+  });
+
+  it("takes the library from the setting, else from Better Pandoc Reference List", () => {
+    const app = (p: string) => ({ vault: { adapter: { getBasePath: () => "/V/Lab" } },
+      plugins: { plugins: { "better-pandoc-reference-list": { settings: { pathToBibliography: p } } } } }) as unknown as App;
+    setBibliographyPath("");
+    expect(bibliographySource(app("/V/Lab/Writing/Zotero/lib.json"))).toEqual({ path: "Writing/Zotero/lib.json", from: "pandoc" });
+    expect(bibliographySource(app("/Users/x/lib.json"))).toEqual({ path: "/Users/x/lib.json", from: "pandoc", outside: true });
+    setBibliographyPath("refs.json");
+    expect(bibliographySource(app("/V/Lab/a.json"))).toEqual({ path: "refs.json", from: "setting" });
+    setBibliographyPath("");
   });
 });

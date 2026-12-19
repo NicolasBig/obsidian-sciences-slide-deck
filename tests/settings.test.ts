@@ -42,7 +42,7 @@ describe("SlideDeckSettingTab (declarative)", () => {
     const controls = controlItems(tab);
     const keys = controls.map((c) => c.control.key);
     expect(new Set(keys)).toEqual(new Set([
-      "defaultTheme", "minFontPx", "imageScale", "exportFolder", "themesFolder", "hideThemesFolder", "customCss", "bibliography",
+      "defaultTheme", "minFontPx", "imageScale", "exportFolder", "themesFolder", "hideThemesFolder", "customCss",
     ]));
     for (const key of keys) expect(key in DEFAULT_SETTINGS).toBe(true);
 
@@ -52,7 +52,7 @@ describe("SlideDeckSettingTab (declarative)", () => {
 
     const newValues: Record<string, unknown> = {
       defaultTheme: "kogane", minFontPx: 30, imageScale: 3, exportFolder: "Out", themesFolder: "Themes",
-      hideThemesFolder: false, customCss: "body{}", bibliography: "refs.json",
+      hideThemesFolder: false, customCss: "body{}",
     };
     for (const key of keys) {
       await tab.setControlValue(key, newValues[key]);

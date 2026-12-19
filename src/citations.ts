@@ -106,6 +106,34 @@ let settingPath = "";
 /** Set by the plugin at load and when the setting changes. */
 export function setBibliographyPath(path: string): void { settingPath = path.trim(); }
 
+/** Plugins whose CSL-JSON library is used when the setting is empty (same file, nothing to set twice). */
+const PANDOC_PLUGINS = ["better-pandoc-reference-list", "obsidian-pandoc-reference-list"];
+export interface BibSource { path: string; from: "setting" | "pandoc"; outside?: boolean }
+/** The library used when the note names none: the setting, else the file of (Better) Pandoc Reference List.
+ *  Null when there is neither. `outside` marks a file outside the vault, which the plugin cannot read. */
+export function bibliographySource(app: App): BibSource | null {
+  if (settingPath) return { path: settingPath, from: "setting" };
+  const plugins = (app as unknown as { plugins?: { plugins?: Record<string, { settings?: { pathToBibliography?: unknown } }> } }).plugins?.plugins;
+  for (const id of PANDOC_PLUGINS) {
+    const p = plugins?.[id]?.settings?.pathToBibliography;
+    if (typeof p !== "string" || !p.trim()) continue;
+    const rel = vaultRelative(app, p.trim());
+    return rel ? { path: rel, from: "pandoc" } : { path: p.trim(), from: "pandoc", outside: true };
+  }
+  return null;
+}
+/** A path inside the vault, made vault-relative; null for an absolute path outside it. */
+function vaultRelative(app: App, p: string): string | null {
+  if (!p.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(p)) return p;
+  const base = (app.vault.adapter as { getBasePath?: () => string }).getBasePath?.()?.replace(/[\\/]+$/, "");
+  if (!base || !(p.startsWith(base + "/") || p.startsWith(base + "\\"))) return null;
+  return p.slice(base.length + 1).replace(/\\/g, "/");
+}
+/** Number of references in a library file, or null if it cannot be read (for the settings). */
+export async function libraryCount(app: App, path: string): Promise<number | null> {
+  return (await library(app, path))?.size ?? null;
+}
+
 const libraries = new Map<string, { mtime: number; items: Map<string, CslItem> }>();
 /** Read (and cache by modification time) a CSL-JSON file of the vault; null if missing or unreadable. */
 async function library(app: App, path: string): Promise<Map<string, CslItem> | null> {
@@ -115,7 +143,8 @@ async function library(app: App, path: string): Promise<Map<string, CslItem> | n
   if (hit && hit.mtime === stat.mtime) return hit.items;
   try {
     const raw = JSON.parse(await app.vault.adapter.read(path)) as unknown;
-    const list = Array.isArray(raw) ? raw as CslItem[] : [];
+    if (!Array.isArray(raw)) return null; // not CSL-JSON (a BibTeX or Better BibTeX JSON export, say)
+    const list = raw as CslItem[];
     const items = new Map<string, CslItem>();
     for (const it of list) { const k = it["citation-key"] ?? it.id; if (k) items.set(k, it); }
     libraries.set(path, { mtime: stat.mtime, items });
@@ -123,12 +152,12 @@ async function library(app: App, path: string): Promise<Map<string, CslItem> | n
   } catch { return null; }
 }
 
-/** Resolve the citations of a loaded deck: the note's `bibliography:` property first, then the setting.
+/** Resolve the citations of a loaded deck: the note's `bibliography:` property first, then `bibliographySource`.
  *  A path is vault-relative; a note's property may also be relative to the note (`./refs.json`). */
 export async function applyCitations(app: App, file: TFile, deck: SlideDeck): Promise<void> {
   if (!hasCitations(deck)) return;
   const fm = app.metadataCache.getFileCache(file)?.frontmatter?.bibliography as unknown;
-  let path = (typeof fm === "string" ? fm : Array.isArray(fm) && typeof fm[0] === "string" ? fm[0] : "").trim() || settingPath;
+  let path = (typeof fm === "string" ? fm : Array.isArray(fm) && typeof fm[0] === "string" ? fm[0] : "").trim() || (bibliographySource(app)?.outside ? "" : bibliographySource(app)?.path ?? "");
   if (path.startsWith("./") || path.startsWith("../")) {
     const parts = (file.parent?.path && file.parent.path !== "/" ? file.parent.path.split("/") : []);
     for (const p of path.split("/")) { if (p === "..") parts.pop(); else if (p !== ".") parts.push(p); }

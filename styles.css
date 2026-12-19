@@ -243,3 +243,6 @@ button.okit-hub-more.is-hidden { display: none; }
 .sd-gallery-hint { margin: 0 0 12px; color: var(--text-muted); }
 .sd-gallery-host { max-height: 70vh; overflow-y: auto; overflow-x: hidden; }
 .sd-gallery-iframe { border: 0; display: block; }
+
+/* Sciences slide deck: which bibliography file the citations use (settings) */
+.sd-bib-status { margin-top: var(--size-4-1); color: var(--text-accent); }
