@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
 import { PluginSettingTab } from "obsidian";
-import { SlideDeckSettingTab, DEFAULT_SETTINGS, migrateLegacyThemeKeys, type SlideDeckSettings } from "../src/settings";
+import { SlideDeckSettingTab, DEFAULT_SETTINGS, loadSettings, migrateLegacyThemeKeys, type SlideDeckSettings } from "../src/settings";
 
 // A control definition's `key` is a plain string, so the compiler cannot prove it matches a
 // case in get/setControlValue. These tests exercise the round-trip to catch a typo'd or
 // unhandled key — the one bug class the type-checker can't see in the declarative migration.
 
-function makeFakePlugin(settings: SlideDeckSettings, family: string | null = null) {
+function makeFakePlugin(settings: SlideDeckSettings) {
   const themes = [
     { key: "kami", source: "builtin" as const },
     { key: "kogane", source: "builtin" as const },
@@ -23,7 +23,6 @@ function makeFakePlugin(settings: SlideDeckSettings, family: string | null = nul
     saveSettings: vi.fn(() => { calls.saveSettings++; return Promise.resolve(); }),
     refreshThemes: vi.fn(() => { calls.refreshThemes++; return Promise.resolve(); }),
     applyFolderHide: vi.fn(() => { calls.applyFolderHide++; }),
-    llm: { invalidate: vi.fn(), hideSettings: vi.fn(), source: vi.fn(() => ({ family })) },
   };
   return { plugin, calls };
 }
@@ -44,13 +43,7 @@ describe("SlideDeckSettingTab (declarative)", () => {
     const keys = controls.map((c) => c.control.key);
     expect(new Set(keys)).toEqual(new Set([
       "defaultTheme", "minFontPx", "imageScale", "exportFolder", "themesFolder", "hideThemesFolder", "customCss",
-      "llmMaxTokens",
     ]));
-    // Tote Schluessel (Welle 14): Temperatur und Denk-Schalter leben im Abschnitt „Anfrage“, nicht mehr als Control.
-    expect(keys).not.toContain("llmTemperature");
-    expect(keys).not.toContain("llmSuppressThinking");
-    expect(tab.getControlValue("llmTemperature")).toBeUndefined();
-    expect(tab.getControlValue("llmSuppressThinking")).toBeUndefined();
     for (const key of keys) expect(key in DEFAULT_SETTINGS).toBe(true);
 
     for (const key of keys) {
@@ -60,7 +53,6 @@ describe("SlideDeckSettingTab (declarative)", () => {
     const newValues: Record<string, unknown> = {
       defaultTheme: "kogane", minFontPx: 30, imageScale: 3, exportFolder: "Out", themesFolder: "Themes",
       hideThemesFolder: false, customCss: "body{}",
-      llmMaxTokens: 4096,
     };
     for (const key of keys) {
       await tab.setControlValue(key, newValues[key]);
@@ -68,15 +60,6 @@ describe("SlideDeckSettingTab (declarative)", () => {
       expect(tab.getControlValue(key)).toBe(newValues[key]);
     }
     expect(calls.saveSettings).toBeGreaterThanOrEqual(keys.length);
-  });
-
-  it("hat kein globales Modell mehr: weder Zeile noch get/setControlValue (Welle 17)", async () => {
-    const settings: SlideDeckSettings = { ...DEFAULT_SETTINGS };
-    const { plugin } = makeFakePlugin(settings);
-    const tab = new SlideDeckSettingTab({} as any, plugin as any);
-    expect(tab.getControlValue("llmModel")).toBeUndefined();
-    await tab.setControlValue("llmModel", "qwen3");
-    expect("llmModel" in settings).toBe(false);
   });
 
   it("runs the themesFolder + hideThemesFolder side effects", async () => {
@@ -192,42 +175,6 @@ describe("SlideDeckSettingTab — Hilfe-Zeile", () => {
 
 // Welle 27 (A1b): die Zeile "Thinking test" haengt an der Familie des Endpunkts. Das Fake-DOM sieht keine Kaskade, aber diese Entscheidung
 // steht in den Definitionen (sie lassen die Zeile weg): hier belegt, im Treiber (DT1) am echten Tab samt Wechsel im offenen Tab.
-describe("SlideDeckSettingTab — Zeile Denk-Test", () => {
-  const namen = (family: string | null): string[] => {
-    const { plugin } = makeFakePlugin({ ...DEFAULT_SETTINGS }, family);
-    const tab = new SlideDeckSettingTab({} as any, plugin as any);
-    return (tab.getSettingDefinitions() as Array<{ type: string; items?: any[] }>).flatMap((g) => g.items ?? []).map((i) => i.name as string);
-  };
-
-  it("steht bei einem lokalen Endpunkt und vor der ersten Aufloesung (Familie unbekannt) da", () => {
-    expect(namen("gemma4")).toContain("Thinking test");
-    expect(namen(null)).toContain("Thinking test");
-  });
-
-  it("fehlt bei einem Claude-Endpunkt, der Rest der Gruppe bleibt", () => {
-    expect(namen("claude")).not.toContain("Thinking test");
-    expect(namen("claude")).toContain("Max output tokens");
-  });
-
-  it("onSourceResolved zeichnet nur bei einem Wechsel der Familie Claude neu", () => {
-    let family: string | null = null;
-    const { plugin } = makeFakePlugin({ ...DEFAULT_SETTINGS });
-    plugin.llm.source = vi.fn(() => ({ family }));
-    const tab = new SlideDeckSettingTab({} as any, plugin as any);
-    const update = vi.fn();
-    (tab as any).update = update;
-    tab.onSourceResolved(); // null -> kein Wechsel
-    expect(update).toHaveBeenCalledTimes(0);
-    family = "claude";
-    tab.onSourceResolved();
-    tab.onSourceResolved(); // gleicher Stand: kein zweites Mal
-    expect(update).toHaveBeenCalledTimes(1);
-    family = "gemma4";
-    tab.onSourceResolved();
-    expect(update).toHaveBeenCalledTimes(2);
-  });
-});
-
 // Welle 27 (Kit 0.70.0, installTabRefreshOnOpen): der Haken traegt nur, solange sein Abbau NICHT in hide() laeuft (das Oeffnen ruft renderTab(),
 // nicht display(); nach einem Abbau in hide() baut der Tab nur beim ersten Oeffnen neu). Der Abbau gehoert in onunload.
 describe("SlideDeckSettingTab — Haken beim Oeffnen", () => {
@@ -243,11 +190,20 @@ describe("SlideDeckSettingTab — Haken beim Oeffnen", () => {
       tab.hide();
       tab.hide(); // zweimal Oeffnen und Schliessen
       expect(self.renderTab).not.toBe(original);
-      expect(plugin.llm.hideSettings).toHaveBeenCalledTimes(2);
       tab.dispose();
       expect(self.renderTab).toBe(original);
     } finally {
       delete proto.renderTab;
     }
+  });
+});
+
+describe("loadSettings", () => {
+  it("drops the settings of the removed AI features and says so", () => {
+    const r = loadSettings({ minFontPx: 30, llmEndpoints: [{ url: "x" }], request: {}, imageSuffixes: {} });
+    expect(r.hadAiKeys).toBe(true);
+    expect(r.settings.minFontPx).toBe(30);
+    expect("llmEndpoints" in r.settings || "request" in r.settings || "imageSuffixes" in r.settings).toBe(false);
+    expect(loadSettings({}).hadAiKeys).toBe(false);
   });
 });

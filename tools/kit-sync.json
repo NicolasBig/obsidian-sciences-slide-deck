@@ -8,28 +8,37 @@
       "dir": "src/vendor/kit",
       "source": "obsidian-kit",
       "from": "src/pure",
-      "modules": ["endpoint-secret-hook", "endpoint-source", "filename-sanitizer-source", "folder-hide", "override-guard"],
-      "rewrite": [["../vendor/code-kit/pure/", "./"], ["../vendor/code-kit/web/", "./"]]
+      "modules": ["endpoint-secret-hook", "endpoint-source", "folder-hide"],
+      "rewrite": [
+        ["../vendor/code-kit/pure/", "./"],
+        ["../vendor/code-kit/web/", "./"]
+      ]
     },
     {
       "dir": "src/vendor/kit",
       "source": "code-kit",
       "from": "src/ts/pure",
-      "modules": ["answer-retry", "backend-probe", "capabilities", "data-url", "embeddings-client", "endpoint", "endpoint_config", "endpoint_diagnostics", "error-message", "error_body", "model-choice", "model-context", "anthropic-wire", "model-list-cache", "reasoning", "redact", "safe-markdown", "sampling-profiles", "secrets", "settings", "split-list", "sse", "think-splitter", "timeout", "ensure-dir", "filename-policy", "folder-scope", "fold-case", "rel-path", "i18n", "css-rules", "regexp-escape"]
+      "modules": ["capabilities", "data-url", "endpoint", "endpoint_config", "endpoint_diagnostics", "error-message", "model-choice", "model-list-cache", "reasoning", "safe-markdown", "sampling-profiles", "secrets", "settings", "think-splitter", "timeout", "ensure-dir", "folder-scope", "fold-case", "rel-path", "i18n", "css-rules"]
     },
     {
       "dir": "src/vendor/kit",
       "source": "code-kit",
       "from": "src/ts/web",
-      "modules": ["clipboard", "remote-resources", "leave-tree", "collect-css", "font-faces"],
-      "rewrite": [["../pure/", "./"]]
+      "modules": ["clipboard", "collect-css", "font-faces"],
+      "rewrite": [
+        ["../pure/", "./"]
+      ]
     },
     {
       "dir": "src/vendor/kit-obsidian",
       "source": "obsidian-kit",
       "from": "src/obsidian",
-      "modules": ["backend-probe", "chat-client", "chat-transport", "clipboard", "clock", "collapsible", "embedding-connection", "endpoint-list", "endpoint-plumbing", "endpoint-secrets", "endpoint-source", "folder-hide", "endpoint-status-text", "folder-suggest", "setting-body-host", "copy-button", "help-setting", "hub", "llm-connection", "llm-connection-strings", "model-picker", "request-section", "request-session", "secrets", "settings_walker", "shortcuts-bridge", "stream-area", "status-indicator", "plugin-api", "print-to-pdf", "anthropic-transport", "model-bar", "model-bar-strings", "thinking-control", "create-note", "safe-file-name"],
-      "rewrite": [["../vendor/code-kit/pure/", "../kit/"], ["../vendor/code-kit/web/", "../kit/"], ["../pure/", "../kit/"]]
+      "modules": ["clipboard", "clock", "collapsible", "endpoint-list", "endpoint-secrets", "endpoint-source", "folder-hide", "endpoint-status-text", "folder-suggest", "setting-body-host", "help-setting", "hub", "llm-connection-strings", "model-picker", "request-section", "request-session", "secrets", "settings_walker", "status-indicator", "plugin-api", "print-to-pdf"],
+      "rewrite": [
+        ["../vendor/code-kit/pure/", "../kit/"],
+        ["../vendor/code-kit/web/", "../kit/"],
+        ["../pure/", "../kit/"]
+      ]
     },
     {
       "dir": "tests/vendor/kit",

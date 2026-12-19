@@ -3,7 +3,7 @@ import { loadDeck } from "./adapter";
 import { buildIsolatedDeck } from "./vendor/deck-core/dom/render-dom";
 import { createIsolatedDeckIframe, type IsolatedIframe } from "./vendor/deck-core/dom/iframe-host";
 import { PREVIEW_CHROME_CSS } from "./vendor/deck-core/dom/chrome-css";
-import { exportPdf, exportImages, exportHtml, withHostFonts } from "./export";
+import { exportPdf, exportImages, exportHtml, exportPptx, withHostFonts } from "./export";
 import { setNoteTheme } from "./frontmatter-writer";
 import { activeDoc, activeWin } from "./dom-safe";
 import { geometryFor } from "./vendor/deck-core/pure/geometry";
@@ -118,6 +118,7 @@ export class PreviewPanel implements HubPanel<HubTabId> {
     mkBtn(expRow, "image", t("toolbar.exportImages"), () => void exportImages(this.plugin.app, activeDoc(), activeWin(), this.currentFile, this.plugin.themeStore.getMap(), defaults(), this.plugin.settings.imageScale, this.plugin.settings.customCss, this.plugin.settings.exportFolder, this.effectiveTheme));
 
     mkBtn(expRow, "presentation", t("toolbar.exportHtml"), () => void exportHtml(this.plugin.app, activeDoc(), this.currentFile, this.plugin.themeStore.getMap(), defaults(), this.plugin.settings.customCss, this.effectiveTheme, this.plugin.settings.exportFolder));
+    mkBtn(expRow, "file-box", t("toolbar.exportPptx"), () => void exportPptx(this.plugin.app, activeDoc(), this.currentFile, this.plugin.themeStore.getMap(), defaults(), this.plugin.settings.imageScale, this.plugin.settings.customCss, this.plugin.settings.exportFolder, this.effectiveTheme, this.plugin.settings.themesFolder));
 
     this.fileLabel = bar.createSpan({ cls: "sd-toolbar-file" });
   }
@@ -133,8 +134,12 @@ export class PreviewPanel implements HubPanel<HubTabId> {
   }
 
   async refresh(): Promise<void> {
+    // Two refreshes (or a refresh and a theme change) can overlap: only the latest one may show its result.
+    const gen = ++this.renderGen;
     try {
       const active = this.plugin.app.workspace.getActiveFile();
+      // Same note again (the refresh button, an edit): come back where the reader was, not to the top.
+      const top = active && active === this.currentFile ? this.deckEl.scrollTop : 0;
       this.currentFile = active && active.extension === "md" ? active : null;
       this.fileLabel.setText(this.currentFile ? this.currentFile.basename : "");
       this.ephemeralTheme = undefined; // a fresh load drops any try-on
@@ -142,6 +147,7 @@ export class PreviewPanel implements HubPanel<HubTabId> {
       // Frontmatter bzw. Default. Ein spaeterer Dropdown-Wechsel rendert nur neu (`rerenderTheme`)
       // und parst nicht erneut — die Modifier-Meldungen bleiben die des geladenen Themes.
       const loaded = await loadDeck(this.plugin.app, this.currentFile, { theme: this.plugin.settings.defaultTheme, minFontPx: this.plugin.settings.minFontPx }, { registry: this.plugin.themeStore.getMap() });
+      if (gen !== this.renderGen) return;
       this.warnEl.empty();
       this.messageEl.empty();
       this.messageEl.removeClass("sd-error");
@@ -152,8 +158,9 @@ export class PreviewPanel implements HubPanel<HubTabId> {
       this.persistedTheme = loaded.frontmatterTheme;
       this.resolveEmbedFn = loaded.resolveEmbed;
       this.geoWidth = geometryFor(loaded.deck.directives.aspect).width;
-      await this.renderCurrent();
+      await this.renderCurrent(top, gen);
     } catch (e) {
+      if (gen !== this.renderGen) return;
       this.currentDeck = null;
       this.resolveEmbedFn = () => null;
       this.syncThemeControls();
@@ -167,16 +174,17 @@ export class PreviewPanel implements HubPanel<HubTabId> {
   /** Re-render only because the theme try-on changed — reuse the loaded deck. */
   private async rerenderTheme(): Promise<void> {
     if (!this.currentDeck) { this.syncThemeControls(); return; }
-    await this.renderCurrent();
+    await this.renderCurrent(this.deckEl.scrollTop);
   }
 
   /** Render currentDeck with the effective theme into a fresh iframe + sync toolbar state. */
-  private async renderCurrent(): Promise<void> {
+  private async renderCurrent(scrollTop = 0, gen = ++this.renderGen): Promise<void> {
     if (!this.currentDeck) return;
     const deck: SlideDeck = { ...this.currentDeck, directives: { ...this.currentDeck.directives, theme: this.effectiveTheme } };
     this.warnEl.empty();
     this.disposeFrame();
     const { slidesHtml, css, warnings } = await buildIsolatedDeck(activeDoc(), deck, this.resolveEmbedFn, this.plugin.themeStore.getMap(), withHostFonts(activeDoc(), this.plugin.settings.customCss));
+    if (gen !== this.renderGen) return;
     // Each slide in a numbered tile, so a warning's #N is easy to find in the grid. A tile whose slide
     // has an error (⛔, e.g. text that overflows even at the smallest size) or a warning (⚠, e.g. a
     // missing image) carries the icon, and its messages as a hover tooltip. Notes (info) get no icon.
@@ -192,13 +200,25 @@ export class PreviewPanel implements HubPanel<HubTabId> {
     const attr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
     const tile = (h: string, i: number) => {
       const sev = worst.get(i);
-      return `<div class="sdx-tile" data-n="${i + 1}"${sev ? ` data-sev="${sev}" title="${attr((notes.get(i) ?? []).join("\n"))}"` : ""}>${h}</div>`;
+      const said = deck.slides[i]?.speakerNotes;
+      return `<div class="sdx-tile" data-n="${i + 1}"${sev ? ` data-sev="${sev}" title="${attr((notes.get(i) ?? []).join("\n"))}"` : ""}>${h}${said ? `<div class="sdx-notes">${attr(said)}</div>` : ""}</div>`;
     };
     const bodyHtml = `<div class="sd-deck-inner">${slidesHtml.map(tile).join("")}</div>`;
-    this.previewFrame = await createIsolatedDeckIframe(this.deckHost.ownerDocument, { css, extraCss: PREVIEW_CHROME_CSS, bodyHtml, width: this.geoWidth, mount: this.deckHost });
+    const frame = await createIsolatedDeckIframe(this.deckHost.ownerDocument, { css, extraCss: PREVIEW_CHROME_CSS, bodyHtml, width: this.geoWidth, mount: this.deckHost });
+    // A newer render started meanwhile: this iframe is already in the host but nobody owns it — remove it.
+    if (gen !== this.renderGen) { frame.dispose(); return; }
+    this.disposeFrame();
+    this.previewFrame = frame;
     this.previewFrame.iframe.addClass("sd-deck-iframe");
+    // A click on a slide puts the cursor on that slide in the note.
+    this.previewFrame.contentDoc.addEventListener("click", (e) => {
+      const n = Number((e.target as Element | null)?.closest?.(".sdx-tile")?.getAttribute("data-n"));
+      const slide = n ? deck.slides[n - 1] : undefined;
+      if (slide) this.jumpTo(slide.startLine);
+    });
     this.fitToWidth();
     this.previewFrame.reveal();
+    this.deckEl.scrollTop = scrollTop;
     // Warnings fold into one line (counts per severity) so they never push the slides out of view;
     // opened, the list scrolls inside a capped height.
     const box = warnings.length > 0 ? this.warnEl.createEl("details", { cls: "sd-warn-box" }) : null;
@@ -233,14 +253,18 @@ export class PreviewPanel implements HubPanel<HubTabId> {
   /** Write the effective theme into the note's frontmatter (explicit commit). */
   private async commitTheme(): Promise<void> {
     if (!this.currentFile) return;
-    const key = this.effectiveTheme;
-    await setNoteTheme(this.plugin.app, this.currentFile, key);
+    const key = this.effectiveTheme, file = this.currentFile;
+    try { await setNoteTheme(this.plugin.app, file, key); }
+    catch (e) { new Notice(t("notice.themeSetFailed", String(e))); return; }
+    if (file !== this.currentFile) return;   // another note was loaded meanwhile: its state is not ours to set
     this.persistedTheme = key;       // optimistic — metadataCache updates async
     this.ephemeralTheme = undefined;
     new Notice(t("notice.themeSet", key));
     this.syncThemeControls();
   }
 
+  /** Bumped by every refresh and render; a render that finds it changed after an await is stale. */
+  private renderGen = 0;
   private disposeFrame(): void { this.previewFrame?.dispose(); this.previewFrame = undefined; }
 
   /** Smallest tile width (screen px) before a column is dropped, and the gap between tiles.

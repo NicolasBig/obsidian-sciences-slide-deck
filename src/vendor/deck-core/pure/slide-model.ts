@@ -1,5 +1,6 @@
 import { parseDirectives, type DirectiveWarning, type ZoneKind } from "./directives";
 import { inferLayout } from "./infer-layout";
+import { frontmatterEnd, isFenceLine, nextComment, nextFence } from "./fence";
 
 export type Aspect = "16:9" | "4:3";
 export interface DeckDirectives { theme: string; aspect: Aspect; minFontPx: number; header?: string; footer?: string; paginate?: boolean; modifiers?: string[]; sender?: string; }
@@ -30,8 +31,7 @@ export function wantsCover(slide: Pick<Slide, "layout" | "modifiers">): boolean 
 const DEFAULTS: DeckDirectives = { theme: "default", aspect: "16:9", minFontPx: 24 };
 
 function parseFrontmatter(lines: string[], base: DeckDirectives): { directives: DeckDirectives; bodyStart: number; hasFrontmatter: boolean } {
-  if (lines[0] !== "---") return { directives: { ...base }, bodyStart: 0, hasFrontmatter: false };
-  const end = lines.indexOf("---", 1);
+  const end = frontmatterEnd(lines);
   if (end === -1) return { directives: { ...base }, bodyStart: 0, hasFrontmatter: false };
   const d: DeckDirectives = { ...base };
   for (let i = 1; i < end; i++) {
@@ -50,7 +50,8 @@ function parseFrontmatter(lines: string[], base: DeckDirectives): { directives: 
   return { directives: d, bodyStart: end + 1, hasFrontmatter: true };
 }
 
-const FENCE_RE = /^\s*(```|~~~)/;
+/** `<!-- notes -->`, `<!-- note -->`, `<!-- notes intervenant -->`, `<!-- speaker notes -->`. */
+const NOTES_RE = /^\s*<!--\s*(?:speaker\s+)?notes?(?:\s+(?:d['’]\s*)?intervenants?)?\s*-->\s*$/i;
 
 /** Parser options. Deliberately not part of DeckDirectives: `knownModifiers` is what the
  *  THEME declared, not what the deck asked for — folding it into the directives would
@@ -64,10 +65,17 @@ export function parseDeck(source: string, defaults?: Partial<DeckDirectives>, op
   const slides: Slide[] = [];
   let buf: string[] = [];
   let slideStart: number | null = null;
-  let inFence = false;
-  let fenceMarker = "";
+  let fence = "";
+  let comment = false;
   const flush = () => {
-    const md = buf.join("\n");
+    // Slide Deck HTML: a `<!-- notes -->` line (outside a fence) starts the speaker notes; they run to the end of the slide.
+    let cut = -1, fence = "";
+    for (let k = 0; k < buf.length && cut < 0; k++) {
+      if (!fence && NOTES_RE.test(buf[k])) cut = k;
+      fence = nextFence(buf[k], fence);
+    }
+    const notes = cut < 0 ? "" : buf.slice(cut + 1).join("\n").trim();
+    const md = (cut < 0 ? buf : buf.slice(0, cut)).join("\n");
     if (md.trim().length > 0 && slideStart !== null) {
       const d = parseDirectives(md, opts?.knownModifiers);
       const layout = d.layoutExplicit ? d.layout : inferLayout(d.regions);
@@ -79,21 +87,16 @@ export function parseDeck(source: string, defaults?: Partial<DeckDirectives>, op
         index: slides.length, markdown: d.regions.join("\n"), startLine: slideStart,
         layout, modifiers: [...deckMods, ...d.modifiers], regions: d.regions, directiveWarnings: d.warnings,
         ...(d.zones && d.layout === "zones" ? { zones: d.zones } : {}),
+        ...(notes ? { speakerNotes: notes } : {}),
       });
     }
   };
   for (let i = bodyStart; i < lines.length; i++) {
     const line = lines[i];
-    const fm = FENCE_RE.exec(line);
-    if (fm) {
-      const marker = fm[1];
-      if (!inFence) { inFence = true; fenceMarker = marker; }
-      else if (marker === fenceMarker) { inFence = false; fenceMarker = ""; }
-      if (slideStart === null && line.trim() !== "") slideStart = i;
-      buf.push(line);
-      continue;
-    }
-    if (!inFence && line.trim() === "---") { flush(); buf = []; slideStart = null; }
+    const wasFence = fence, wasComment = comment;
+    fence = nextFence(line, fence);
+    if (!wasFence && !fence) comment = nextComment(line, comment);
+    if (!wasFence && !wasComment && !isFenceLine(line, wasFence) && line.trim() === "---") { flush(); buf = []; slideStart = null; }
     else {
       if (slideStart === null && line.trim() !== "") slideStart = i;
       buf.push(line);

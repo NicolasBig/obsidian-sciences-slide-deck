@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { pickLang, setLang, t, STRINGS_EN, STRINGS_DE } from "../src/i18n";
-import { endpointStatusText } from "../src/vendor/kit-obsidian/endpoint-status-text";
-import type { EndpointStatusKind } from "../src/vendor/kit/endpoint_diagnostics";
 import type { WarningSeverity } from "../src/vendor/deck-core/pure/constraints/engine";
 
 describe("i18n", () => {
@@ -32,41 +30,9 @@ describe("export notices", () => {
   });
 });
 
-describe("deck-generation strings", () => {
-  const keys = ["cmd.generateDeck", "deck.modal.title", "deck.modal.generate", "deck.modal.stop",
-    "deck.modal.slideCount", "deck.modal.hint", "deck.modal.existsReplace", "deck.modal.existsCopy",
-    "deck.modal.contextWarn", "deck.modal.noEndpoint", "deck.notice.done", "deck.notice.incomplete",
-    "deck.notice.finishedBg", "deck.error.envelope", "deck.error.cors", "deck.error.invalid",
-    "deck.settings.heading",
-    "deck.settings.maxTokens.name", "deck.settings.thinkingTest.name", "request.legacyTemperature", "deck.error.noEndpoint"];
-  it("has EN + DE for every deck key", () => {
-    setLang("en"); for (const k of keys) expect(t(k), `EN ${k}`).not.toBe(k);
-    setLang("de"); for (const k of keys) expect(t(k), `DE ${k}`).not.toBe(k);
-    setLang("en");
-  });
-});
-
 describe("EN/DE parity", () => {
   it("every EN key has a DE translation and vice versa", () => {
     expect(Object.keys(STRINGS_DE).sort()).toEqual(Object.keys(STRINGS_EN).sort());
-  });
-});
-
-describe("AI settings i18n coverage", () => {
-  // Total map over the union: adding a kind in a future kit bump fails tsc here until it is
-  // listed — an array typed as EndpointStatusKind[] would silently stay incomplete.
-  const KIND_SET: Record<EndpointStatusKind, true> = {
-    "ok": true, "refused": true, "unknown-host": true, "timeout": true,
-    "not-an-llm-api": true, "unauthorized": true, "unknown": true,
-  };
-  const KINDS = Object.keys(KIND_SET) as EndpointStatusKind[];
-
-  it.each(KINDS)("the kit has a text in EN and DE for status kind %s", (kind) => {
-    const en = endpointStatusText(kind, { lang: "en" });
-    const de = endpointStatusText(kind, { lang: "de" });
-    expect(en.length).toBeGreaterThan(0);
-    expect(de.length).toBeGreaterThan(0);
-    if (kind !== "ok" && kind !== "unknown") expect(de).not.toBe(en);
   });
 });
 

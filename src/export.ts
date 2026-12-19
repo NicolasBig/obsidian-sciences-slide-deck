@@ -1,5 +1,8 @@
 import { Notice, Platform, type App, type TFile } from "obsidian";
 import { domToCanvas } from "modern-screenshot";
+import PptxGenJS from "pptxgenjs";
+import { planSlide, type SlidePlan } from "./pptx-plan";
+import { fillTemplate, templateHoldsText, type FilledSlide, type Picture } from "./pptx-template";
 import { loadDeck } from "./adapter";
 import { dataUrlToBytes } from "./vendor/kit/data-url";
 import { buildIsolatedDeck } from "./vendor/deck-core/dom/render-dom";
@@ -121,46 +124,151 @@ export async function exportPdf(app: App, doc: Document, win: Window, file: TFil
  } catch (e) { new Notice(t("notice.exportFailed", String(e))); }
 }
 
-export async function exportImages(app: App, doc: Document, win: Window, file: TFile | null, registry: ThemeRegistry, defaults?: Partial<DeckDirectives>, scale = 2, customCss = "", exportFolder = "Slide-Deck-Export", themeOverride?: string): Promise<void> {
-  void win;
- try {
+/** Render every slide of the note to PNG bytes (shared by the image and PPTX exports). */
+async function slidePngs(app: App, doc: Document, file: TFile | null, registry: ThemeRegistry, defaults: Partial<DeckDirectives> | undefined, scale: number, customCss: string, themeOverride?: string, pick?: (deck: SlideDeck) => Promise<(i: number) => boolean>): Promise<{ deck: SlideDeck; geo: { width: number; height: number }; pngs: (Uint8Array | undefined)[]; resolveEmbed: (ref: string) => string | null } | null> {
   const loaded = await loadDeck(app, file, defaults, { registry, themeKey: themeOverride });
-  if (!loaded || loaded.deck.slides.length === 0) { new Notice(t("notice.noActiveNote")); return; }
+  if (!loaded || loaded.deck.slides.length === 0) { new Notice(t("notice.noActiveNote")); return null; }
   const deck = withTheme(loaded.deck, themeOverride);
   const geo = geometryFor(deck.directives.aspect);
   new Notice(t("notice.exporting"));
   const { slidesHtml, css } = await buildIsolatedDeck(doc, deck, loaded.resolveEmbed, registry, withHostFonts(doc, customCss));
+  const host = await createIsolatedDeckIframe(doc, { css, bodyHtml: slidesHtml.join(""), width: geo.width });
+  try {
+    const slides = Array.from(host.contentDoc.querySelectorAll<HTMLElement>(".sd-slide"));
+    const view = host.contentDoc.defaultView;
+    const pngs: (Uint8Array | undefined)[] = [];
+    const wanted = pick ? await pick(deck) : () => true;
+    for (const [i, slide] of slides.entries()) {
+      if (!wanted(i)) { pngs.push(undefined); continue; }
+      // modern-screenshot's backgroundColor option fills the canvas AND forces
+      // `background-color !important` on the cloned root. Passing the slide's own
+      // computed --sd-bg keeps the theme background (a hardcoded "#fff" would paint
+      // every theme white); fall back to white only if the slide is transparent.
+      const slideBg = view ? view.getComputedStyle(slide).backgroundColor : "";
+      const backgroundColor = slideBg && slideBg !== "rgba(0, 0, 0, 0)" && slideBg !== "transparent" ? slideBg : "#fff";
+      const canvas = await domToCanvas(slide, { width: geo.width, height: geo.height, scale, backgroundColor });
+      pngs.push(dataUrlToBytes(canvas.toDataURL("image/png")));
+    }
+    return { deck, geo, pngs, resolveEmbed: loaded.resolveEmbed };
+  } finally { host.dispose(); }
+}
+
+export async function exportImages(app: App, doc: Document, win: Window, file: TFile | null, registry: ThemeRegistry, defaults?: Partial<DeckDirectives>, scale = 2, customCss = "", exportFolder = "Slide-Deck-Export", themeOverride?: string): Promise<void> {
+  void win;
+ try {
+  const r = await slidePngs(app, doc, file, registry, defaults, scale, customCss, themeOverride);
+  if (!r) return;
   const adapter = app.vault.adapter;
   const base = file?.basename ?? "deck";
   const root = exportFolder.replace(/\/+$/, "") || "Slide-Deck-Export";
   const folder = `${root}/${base}`;
   await ensureDir(adapter, folder);   // legt die Wurzel mit an
-  const host = await createIsolatedDeckIframe(doc, { css, bodyHtml: slidesHtml.join(""), width: geo.width });
-  try {
-    const slides = Array.from(host.contentDoc.querySelectorAll<HTMLElement>(".sd-slide"));
-    const view = host.contentDoc.defaultView;
-    for (let i = 0; i < slides.length; i++) {
-      // modern-screenshot's backgroundColor option fills the canvas AND forces
-      // `background-color !important` on the cloned root. Passing the slide's own
-      // computed --sd-bg keeps the theme background (a hardcoded "#fff" would paint
-      // every theme white); fall back to white only if the slide is transparent.
-      const slideBg = view ? view.getComputedStyle(slides[i]).backgroundColor : "";
-      const backgroundColor = slideBg && slideBg !== "rgba(0, 0, 0, 0)" && slideBg !== "transparent" ? slideBg : "#fff";
-      const canvas = await domToCanvas(slides[i], { width: geo.width, height: geo.height, scale, backgroundColor });
-      const bytes = dataUrlToBytes(canvas.toDataURL("image/png"));
-      const path = `${folder}/${String(i + 1).padStart(2, "0")}-${base}.png`;
-      await adapter.writeBinary(path, bytes.buffer as ArrayBuffer);
-    }
-    new Notice(t("export.done", slides.length));
-  } finally { host.dispose(); }
+  // A deck that lost slides since the last export must not leave its old last images behind.
+  const suffix = `-${base}.png`;
+  for (const f of (await adapter.list(folder)).files) {
+    const name = f.slice(f.lastIndexOf("/") + 1);
+    if (name.endsWith(suffix) && /^\d+$/.test(name.slice(0, -suffix.length))) await adapter.remove(f);
+  }
+  for (let i = 0; i < r.pngs.length; i++) {
+    const path = `${folder}/${String(i + 1).padStart(2, "0")}-${base}.png`;
+    await adapter.writeBinary(path, r.pngs[i]!.buffer as ArrayBuffer);
+  }
+  new Notice(t("export.done", r.pngs.length));
  } catch (e) { new Notice(t("notice.exportFailed", String(e))); }
+}
+
+/** Slide Deck HTML: PowerPoint file. With a PowerPoint version of the theme next to its CSS (`<theme>.potx` or
+ *  `<theme>.pptx` in the themes folder), the slides are written as editable text in that template's layouts;
+ *  a slide PowerPoint cannot hold as text (code, math, tables, video, molecules, special layouts) stays a picture.
+ *  Without one, every slide is a full-slide picture. Speaker notes go to the notes pane either way. */
+export async function exportPptx(app: App, doc: Document, file: TFile | null, registry: ThemeRegistry, defaults?: Partial<DeckDirectives>, scale = 2, customCss = "", exportFolder = "Slide-Deck-Export", themeOverride?: string, themesFolder = ""): Promise<void> {
+ try {
+  let template: Uint8Array | null = null;
+  let plans: SlidePlan[] = [];
+  const r = await slidePngs(app, doc, file, registry, defaults, scale, customCss, themeOverride, async (deck) => {
+    // ponytail: one template per theme key; a frontmatter `pptx:` if one theme ever needs several.
+    const dir = themesFolder.replace(/\/+$/, "");
+    for (const ext of ["potx", "pptx"]) {
+      const path = `${dir ? `${dir}/` : ""}${deck.directives.theme}.${ext}`;
+      if (await app.vault.adapter.exists(path)) { template = new Uint8Array(await app.vault.adapter.readBinary(path)); break; }
+    }
+    // A template with no title + content layout cannot hold text: every slide goes in as a picture.
+    if (template && !(await templateHoldsText(template))) template = null;
+    plans = deck.slides.map(planSlide);
+    return (i) => template === null || plans[i].kind === "raster";
+  });
+  if (!r) return;
+  const geoW = r.geo.width, geoH = r.geo.height;
+  const full = (png: Uint8Array): Picture => ({ png, w: geoW * scale, h: geoH * scale });
+  let bytes: Uint8Array;
+  if (template) {
+    const slides: FilledSlide[] = [];
+    for (const [i, plan] of plans.entries()) {
+      const images = new Map<string, Picture>();
+      for (const b of plan.cols.flat()) {
+        if (b.t !== "image" || images.has(b.ref)) continue;
+        const url = r.resolveEmbed(b.ref);
+        const pic = url && url.startsWith("data:image/") && !url.includes("#sd") ? await toPng(doc, url) : null;
+        if (pic) images.set(b.ref, pic);
+      }
+      const png = r.pngs[i];
+      slides.push({ plan, images, ...(png ? { picture: full(png) } : {}) });
+    }
+    bytes = await fillTemplate(template, slides, await notesKit(), { footer: r.deck.directives.footer, paginate: r.deck.directives.paginate });
+  } else {
+    const pptx = new PptxGenJS();
+    const w = 10, h = (10 * geoH) / geoW;   // inches
+    pptx.defineLayout({ name: "SDX", width: w, height: h });
+    pptx.layout = "SDX";
+    pptx.title = file?.basename ?? "deck";
+    r.pngs.forEach((png, i) => {
+      const s = pptx.addSlide();
+      if (png) s.addImage({ data: `data:image/png;base64,${bytesToBase64(png)}`, x: 0, y: 0, w, h });
+      const notes = r.deck.slides[i]?.speakerNotes;
+      if (notes) s.addNotes(notes);
+    });
+    bytes = await pptx.write({ outputType: "uint8array" }) as Uint8Array;
+  }
+  const base = file?.basename ?? "deck";
+  const root = exportFolder.replace(/\/+$/, "") || "Slide-Deck-Export";
+  await ensureDir(app.vault.adapter, root);
+  const path = `${root}/${base}.pptx`;
+  await app.vault.adapter.writeBinary(path, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+  new Notice(t("notice.pptxSaved", path));
+ } catch (e) { new Notice(t("notice.exportFailed", String(e))); }
+}
+
+/** Any notes master will do for a template without one: take it from an empty file pptxgenjs writes. */
+async function notesKit(): Promise<Uint8Array> {
+  const kit = new PptxGenJS();
+  kit.addSlide().addNotes(" ");
+  return await kit.write({ outputType: "uint8array" }) as Uint8Array;
+}
+
+/** An embedded image (PNG, JPEG, GIF, WebP, SVG…) as PNG bytes with its size, through a canvas. */
+async function toPng(doc: Document, url: string): Promise<Picture | null> {
+  const img = doc.createElement("img");
+  img.src = url;
+  try { await img.decode(); } catch { return null; }
+  const w = img.naturalWidth || 800, h = img.naturalHeight || 600;
+  const c = doc.createElement("canvas");
+  c.width = w; c.height = h;
+  c.getContext("2d")?.drawImage(img, 0, 0, w, h);
+  return { png: dataUrlToBytes(c.toDataURL("image/png")), w, h };
+}
+
+function bytesToBase64(b: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
 }
 
 // ─── Slide Deck HTML: export as a standalone HTML presentation ──────────────────────────────
 
 /** Policy of the exported page. Unlike the PDF file it must run the small navigation script below
- *  and load the copied videos (`media/…`, relative to the page, also when opened from disk). */
-export const HTML_EXPORT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https: file: 'self'; media-src file: data: blob: https: 'self'; frame-src file: 'self'; worker-src blob:; font-src data: 'self'; base-uri 'none'; form-action 'none'";
+ *  and load the copied videos (`media/…`, relative to the page, also when opened from disk). Only the page's
+ *  own scripts carry the nonce: a `<script>`, `onerror=` or `javascript:` link written in the note never runs. */
+export const htmlExportCsp = (nonce: string) => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data: blob: https: file: 'self'; media-src file: data: blob: https: 'self'; frame-src file: 'self'; worker-src blob:; font-src data: 'self'; base-uri 'none'; form-action 'none'`;
 
 /** One slide on screen, scaled to the window; the slides themselves keep their exported layout. */
 export function presentationCss(w: number, h: number): string {
@@ -212,21 +320,22 @@ var start=parseInt((location.hash||'').slice(1),10);i=0;S[0].classList.add('sdx-
 export function liveRuntime(): string {
   return `${MOLECULE_STYLE_JS}
 var sdxMols=null;
+function sdxReady(img,fn){img.setAttribute('data-live','1');if(img.complete&&img.naturalWidth)fn();else{img.addEventListener('load',fn,{once:true});img.addEventListener('error',fn,{once:true});}}
 function sdxOverlay(img,slide){img.setAttribute('data-live','1');var host=img.offsetParent||img.parentNode,d=document.createElement('div');
- d.className='sdx-live';d.style.cssText='position:absolute;z-index:2;left:'+img.offsetLeft+'px;top:'+img.offsetTop+'px;width:'+img.offsetWidth+'px;height:'+img.offsetHeight+'px;';
+ var CL=img.offsetLeft,CT=img.offsetTop,CW=img.offsetWidth,CH=img.offsetHeight;if(img.naturalWidth&&img.naturalHeight&&!img.classList.contains('sd-cover-media')){var CS=Math.min(CW/img.naturalWidth,CH/img.naturalHeight),Cw=img.naturalWidth*CS,Ch=img.naturalHeight*CS;CL+=(CW-Cw)/2;CT+=(CH-Ch)/2;CW=Cw;CH=Ch;}d.className='sdx-live';d.style.cssText='position:absolute;z-index:2;left:'+CL+'px;top:'+CT+'px;width:'+CW+'px;height:'+CH+'px;';
  host.appendChild(d);
  if(img.classList.contains('sd-cover-media'))slide.classList.add('sdx-mol-cover');
  return d;}
 function sdxLive(slide){
- slide.querySelectorAll('img[data-html]:not([data-live])').forEach(function(img){var d=sdxOverlay(img,slide),f=document.createElement('iframe');
+ slide.querySelectorAll('img[data-html]:not([data-live])').forEach(function(img){sdxReady(img,function(){var d=sdxOverlay(img,slide),f=document.createElement('iframe');
   f.setAttribute('sandbox','allow-scripts allow-downloads');f.setAttribute('title',img.getAttribute('alt')||'');
-  f.style.cssText='width:100%;height:100%;border:0;background:#fff;display:block;';f.src=img.getAttribute('data-html');d.appendChild(f);img.style.visibility='hidden';});
+  f.style.cssText='width:100%;height:100%;border:0;background:#fff;display:block;';f.src=img.getAttribute('data-html');d.appendChild(f);img.style.visibility='hidden';});});
  if(!window.$3Dmol)return;
  if(!sdxMols){var b=document.getElementById('sdx-mols');sdxMols=b?JSON.parse(b.textContent):{};}
- slide.querySelectorAll('img[data-mol]:not([data-live])').forEach(function(img){var m=sdxMols[img.getAttribute('data-mol')];if(!m)return;
+ slide.querySelectorAll('img[data-mol]:not([data-live])').forEach(function(img){var m=sdxMols[img.getAttribute('data-mol')];if(!m)return;sdxReady(img,function(){
   var d=sdxOverlay(img,slide);
   try{var v=$3Dmol.createViewer(d,{backgroundColor:'white',backgroundAlpha:0,antialias:true});v.addModel(m.text,m.format);sdxMolStyle(v,img.getAttribute('data-mol-style')||'cartoon');
-   if(img.hasAttribute('data-mol-spin'))v.spin('y',.6);img.style.visibility='hidden';}catch(e){d.remove();}});}`;
+   if(img.hasAttribute('data-mol-spin'))v.spin('y',.6);img.style.visibility='hidden';}catch(e){d.remove();}});});}`;
 }
 
 /** The standalone page: deck CSS + presentation CSS, all slides in one stage, the navigation script.
@@ -238,15 +347,17 @@ export function presentationHtml(opts: { css: string; slidesHtml: string[]; widt
   const molData: Record<string, { format: string; text: string }> = {};
   for (const m of mols) molData[m.key] = { format: m.format, text: m.text };
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const js = `<script nonce="${nonce}">`;
   return (
     `<!doctype html><html><head><meta charset="utf-8">` +
-    `<meta http-equiv="Content-Security-Policy" content="${esc(HTML_EXPORT_CSP)}">` +
+    `<meta http-equiv="Content-Security-Policy" content="${esc(htmlExportCsp(nonce))}">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(opts.title)}</title>` +
     `<style>${opts.css}\n${presentationCss(opts.width, opts.height)}</style></head>` +
     `<body><div class="sdx-stage">${opts.slidesHtml.join("")}</div>` +
-    (live ? `<script type="application/json" id="sdx-mols">${scriptSafe(JSON.stringify(molData))}</script><script>${scriptSafe(opts.moleculeLib ?? "")}</script>` : "") +
-    (anyLive ? `<script>${liveRuntime()}</script>` : "") +
-    `<script>${presentationScript(opts.width, opts.height)}</script></body></html>`
+    (live ? `<script type="application/json" id="sdx-mols">${scriptSafe(JSON.stringify(molData))}</script>${js}${scriptSafe(opts.moleculeLib ?? "")}</script>` : "") +
+    (anyLive ? `${js}${liveRuntime()}</script>` : "") +
+    `${js}${presentationScript(opts.width, opts.height)}</script></body></html>`
   );
 }
 
@@ -262,18 +373,21 @@ async function copyFolder(adapter: App["vault"]["adapter"], from: string, to: st
  *  the page in the system browser. Images and GIFs stay inside the page as data URLs. */
 export async function exportHtml(app: App, doc: Document, file: TFile | null, registry: ThemeRegistry, defaults?: Partial<DeckDirectives>, customCss = "", themeOverride?: string, exportFolder = "Slide-Deck-Export"): Promise<void> {
  try {
-  // Unique file name per video inside media/ (two notes' `film.mp4` from different folders must not collide).
+  // Unique path per video or figure inside media/ (two `film.mp4` from different folders must not collide). A
+  // name already taken goes into a numbered subfolder under its own name, so an R widget still finds its
+  // `<name>_files/` libraries, which it references relative to itself.
   const names = new Map<string, string>();
   const used = new Set<string>();
   const mediaName = (f: TFile): string => {
     let n = names.get(f.path);
     if (n) return n;
     n = f.name;
-    for (let k = 2; used.has(n.toLowerCase()); k++) n = `${f.basename}-${k}.${f.extension}`;
+    for (let k = 2; used.has(n.toLowerCase()); k++) n = `${k}/${f.name}`;
     used.add(n.toLowerCase()); names.set(f.path, n);
     return n;
   };
-  const loaded = await loadDeck(app, file, defaults, { registry, themeKey: themeOverride, videoUrl: (f) => `media/${encodeURIComponent(mediaName(f))}`, htmlUrl: (f) => `media/${encodeURIComponent(mediaName(f))}` });
+  const mediaUrl = (f: TFile) => `media/${mediaName(f).split("/").map(encodeURIComponent).join("/")}`;
+  const loaded = await loadDeck(app, file, defaults, { registry, themeKey: themeOverride, videoUrl: mediaUrl, htmlUrl: mediaUrl });
   if (!loaded || loaded.deck.slides.length === 0) { new Notice(t("notice.noActiveNote")); return; }
   const deck = withTheme(loaded.deck, themeOverride);
   const geo = geometryFor(deck.directives.aspect);
@@ -291,11 +405,14 @@ export async function exportHtml(app: App, doc: Document, file: TFile | null, re
     await ensureDir(adapter, `${folder}/media`);
     for (const v of copies) {
       const dest = `${folder}/media/${mediaName(v)}`;
+      // The embed may point at the copy a previous export left here: removing it first would lose the source.
+      if (v.path === dest) continue;
+      await ensureDir(adapter, dest.slice(0, dest.lastIndexOf("/")));
       if (await adapter.exists(dest)) await adapter.remove(dest);
       await adapter.copy(v.path, dest);
       // An R widget saved with selfcontained = FALSE keeps its libraries in `<name>_files/` next to it.
       const libs = v.path.replace(/\.[^./]+$/, "_files");
-      if (v.extension.startsWith("htm") && await adapter.exists(libs)) await copyFolder(adapter, libs, `${folder}/media/${mediaName(v).replace(/\.[^.]+$/, "_files")}`);
+      if (v.extension.startsWith("htm") && await adapter.exists(libs)) await copyFolder(adapter, libs, dest.replace(/\.[^./]+$/, "_files"));
     }
   }
   const path = `${folder}/index.html`;

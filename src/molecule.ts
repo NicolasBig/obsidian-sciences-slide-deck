@@ -10,13 +10,13 @@ export function moleculeLibrary(): string | null { return library; }
 
 /** Shared by the snapshot frame and the exported page, so both draw the same picture.
  *  `v` is a 3Dmol viewer with one model loaded. */
-export const MOLECULE_STYLE_JS = `function sdxMolStyle(v,s){
+export const MOLECULE_STYLE_JS = `function sdxMolStyle(v,s){var p;
  if(s==='stick')v.setStyle({},{stick:{radius:.15,colorscheme:'Jmol'}});
  else if(s==='sphere')v.setStyle({},{sphere:{colorscheme:'Jmol'}});
  else if(s==='line')v.setStyle({},{line:{colorscheme:'Jmol'}});
- else if(s==='surface'){v.setStyle({},{cartoon:{color:'spectrum',opacity:.9}});v.addSurface($3Dmol.SurfaceType.VDW,{opacity:.85,color:'white'});}
+ else if(s==='surface'){v.setStyle({},{cartoon:{color:'spectrum',opacity:.9}});var p=v.addSurface($3Dmol.SurfaceType.VDW,{opacity:.85,color:'white'});}
  else{v.setStyle({},{cartoon:{color:'spectrum'}});v.setStyle({hetflag:true},{stick:{colorscheme:'greenCarbon'}});}
- v.zoomTo();v.zoom(1.3);v.render();}`;
+ v.zoomTo();v.zoom(1.3);v.render();return p;}`;
 
 /** Escape text placed inside a <script> element. */
 export function scriptSafe(text: string): string { return text.replace(/<\/(script)/gi, "<\\/$1"); }
@@ -53,10 +53,12 @@ export function moleculeSnapshot(doc: Document, key: string, text: string, forma
     win.addEventListener("message", onMsg);
     frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}#v{position:relative;width:${width}px;height:${height}px}</style></head><body><div id="v"></div>` +
       `<script>${scriptSafe(lib)}</script><script>${MOLECULE_STYLE_JS}
-addEventListener('message',function(e){var d=e.data;if(!d||d.sdxMol!==${JSON.stringify(token)})return;var png=null;
-try{var v=$3Dmol.createViewer(document.getElementById('v'),{backgroundColor:'white',backgroundAlpha:0,antialias:true,preserveDrawingBuffer:true});
-v.addModel(d.text,d.format);sdxMolStyle(v,d.style);png=v.pngURI();}catch(err){}
-parent.postMessage({sdxMol:${JSON.stringify(token)},png:png},'*');});
+addEventListener('message',function(e){var d=e.data;if(!d||d.sdxMol!==${JSON.stringify(token)})return;
+var sent=false,v=null;function snap(){if(sent)return;sent=true;var png=null;try{if(v){v.render();png=v.pngURI();}}catch(err){}parent.postMessage({sdxMol:${JSON.stringify(token)},png:png},'*');}
+try{v=$3Dmol.createViewer(document.getElementById('v'),{backgroundColor:'white',backgroundAlpha:0,antialias:true,preserveDrawingBuffer:true});
+v.addModel(d.text,d.format);
+// A surface is computed asynchronously: wait for it (bounded), or the picture shows the bare cartoon.
+Promise.resolve(sdxMolStyle(v,d.style)).then(snap,snap);setTimeout(snap,${Math.max(1000, timeoutMs - 1500)});}catch(err){snap();}});
 parent.postMessage({sdxMol:${JSON.stringify(token)},ready:true},'*');</script></body></html>`;
     doc.body.appendChild(frame);
   });

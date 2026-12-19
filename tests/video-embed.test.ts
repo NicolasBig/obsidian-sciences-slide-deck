@@ -32,7 +32,7 @@ describe("video embeds", () => {
   it("the exported page carries the stage, the script and every slide", () => {
     const page = presentationHtml({ css: "", slidesHtml: ['<div class="sd-slide">1</div>', '<div class="sd-slide">2</div>'], width: 1280, height: 720, title: "t" });
     expect(page).toContain('<div class="sdx-stage"><div class="sd-slide">1</div><div class="sd-slide">2</div></div>');
-    expect(page).toContain("<script>");
+    expect(page).toContain("<script nonce=");
     expect(page).toContain("Content-Security-Policy");
   });
 });
@@ -99,5 +99,16 @@ describe("embed line followed directly by a callout (no blank line)", () => {
   });
   it("an embed inside a sentence is untouched", () => {
     expect(separateEmbedLines("Text <img class=\"sd-embed\" src=\"x\"> more\nnext")).toBe("Text <img class=\"sd-embed\" src=\"x\"> more\nnext");
+  });
+});
+
+describe("HTML export: scripts written in the note never run", () => {
+  it("allows only the page's own scripts, by nonce", () => {
+    const page = presentationHtml({ css: "", slidesHtml: ['<div class="sd-slide"><img src=x onerror="alert(1)"><script>alert(2)</script></div>'], width: 1280, height: 720, title: "t" });
+    const nonce = /script-src 'nonce-([0-9a-f]{32})'/.exec(page)?.[1];
+    expect(nonce).toBeTruthy();
+    expect(page).not.toContain("unsafe-inline'; style");
+    expect(page).toContain(`<script nonce="${nonce}">`);
+    expect(page).toContain("<script>alert(2)</script>");   // still there, but without the nonce it is blocked
   });
 });

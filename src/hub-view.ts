@@ -1,17 +1,14 @@
 import { ItemView, WorkspaceLeaf } from "obsidian";
 import { buildHubInto, type HubController, type HubPanel } from "./vendor/kit-obsidian/hub";
 import { PreviewPanel } from "./preview-view";
-import { GeneratePanel } from "./generate-deck-view";
 import { t } from "./i18n";
 import type SlideDeckPlugin from "./main";
 
 export const VIEW_TYPE_HUB = "slide-deck-hub";
-export type HubTabId = "preview" | "generate";
+export type HubTabId = "preview";
 
-/** Sidebar-Hub der beiden bisherigen Einzel-Views (Vorschau, Erzeugen) — UI-STANDARD §8,
- *  Kit-Baustein `buildHubInto` (`obsidian-kit`@0.35.0 `src/obsidian/hub.ts`). Ersetzt die
- *  zwei getrennten Leaves `slide-deck-preview`/`slide-deck-generate`: „alle Funktionen mit
- *  Tabs in einer Sidebar zusammenfuehren, wie bei den anderen Plugins" (Johannes). */
+/** Sidebar-Hub (UI-STANDARD §8, Kit-Baustein `buildHubInto`, `obsidian-kit` `src/obsidian/hub.ts`).
+ *  Slide Deck HTML: since the AI features were removed it holds a single panel, the preview. */
 export class SlideDeckHubView extends ItemView {
   private hub: HubController<HubTabId> | null = null;
   private previewPanel!: PreviewPanel;
@@ -24,7 +21,7 @@ export class SlideDeckHubView extends ItemView {
   async onOpen(): Promise<void> {
     this.contentEl.addClass("sd-hub-view");
     this.previewPanel = new PreviewPanel(this.plugin);
-    const panels: HubPanel<HubTabId>[] = [this.previewPanel, new GeneratePanel(this.plugin)];
+    const panels: HubPanel<HubTabId>[] = [this.previewPanel];
     this.hub = buildHubInto(this.contentEl, panels, "preview");
     this.registerEvent(this.app.workspace.on("active-leaf-change", () => {
       this.hub?.notifyFileOpen(this.app.workspace.getActiveFile()?.path ?? null);

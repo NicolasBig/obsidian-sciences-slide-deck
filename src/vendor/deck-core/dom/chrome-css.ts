@@ -16,7 +16,13 @@ body { margin: 0; }
   gap: var(--sdx-gap, 48px);
   width: 100%;
 }
-.sdx-tile { position: relative; flex: none; }
+.sdx-tile { position: relative; flex: none; cursor: pointer; }
+/* Speaker notes under the slide (preview only), sized like the number label. */
+.sdx-notes {
+  width: 0; min-width: 100%; box-sizing: border-box; margin-top: calc(var(--sdx-label, 40px) * .5); padding: .4em .7em;
+  font: var(--sdx-label, 40px)/1.4 system-ui, sans-serif; white-space: pre-wrap; color: #333;
+  background: #fffbe6; border-left: calc(var(--sdx-label, 40px) * .3) solid #e0b400; border-radius: .3em;
+}
 .sdx-tile::before {
   content: attr(data-n); position: absolute; z-index: 10; left: 0; top: 0;
   font: 600 var(--sdx-label, 40px)/1.4 system-ui, sans-serif; padding: 0 .5em;

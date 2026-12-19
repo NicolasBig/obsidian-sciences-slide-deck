@@ -60,6 +60,7 @@ const GALLERY_CSS = `
 
 class SlideGalleryModal extends Modal {
   private frame?: IsolatedIframe;
+  private closed = false;
 
   constructor(app: App, private opts: { theme: string; registry: ThemeRegistry; customCss: string; onPick: (t: SlideTemplate) => void }) {
     super(app);
@@ -88,7 +89,10 @@ class SlideGalleryModal extends Modal {
     const cols = 3, slideW = 1280, gap = 12;
     const avail = Math.max(300, host.clientWidth || 840);
     const factor = (avail - (cols - 1) * gap) / cols / slideW;
-    this.frame = await createIsolatedDeckIframe(doc, { css, extraCss: PREVIEW_CHROME_CSS + GALLERY_CSS, bodyHtml: `<div class="sd-deck-inner">${tiles}</div>`, width: Math.ceil(cols * slideW + (cols - 1) * gap / factor), mount: host });
+    if (this.closed) return;   // closed while the slides were being built
+    const frame = await createIsolatedDeckIframe(doc, { css, extraCss: PREVIEW_CHROME_CSS + GALLERY_CSS, bodyHtml: `<div class="sd-deck-inner">${tiles}</div>`, width: Math.ceil(cols * slideW + (cols - 1) * gap / factor), mount: host });
+    if (this.closed) { frame.dispose(); return; }
+    this.frame = frame;
     const root = this.frame.contentDoc.documentElement;
     root.style.setProperty("--sdx-gap", `${gap / factor}px`);
     root.style.setProperty("--sdx-label", `${12 / factor}px`);
@@ -107,6 +111,7 @@ class SlideGalleryModal extends Modal {
   }
 
   onClose(): void {
+    this.closed = true;
     this.frame?.dispose();
     this.contentEl.empty();
   }

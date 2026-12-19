@@ -16,7 +16,10 @@ describe("Kit-CSS in styles.css", () => {
     // Gegenprobe: der Wachter erkennt ein `${` ueberhaupt.
     expect(`.a { content: "${"$"}{X}"; }`.includes("$" + "{")).toBe(true);
   });
+  // Slide Deck HTML: these modules stay only because the maintainer's GUI smoke (scripts/gui-smoke.ts) imports them;
+  // since the AI features were removed the plugin shows none of them, so their CSS left styles.css.
+  const NOT_SHOWN = ["COLLAPSIBLE_CSS", "ENDPOINT_LIST_CSS", "REQUEST_SECTION_CSS", "STATUS_INDICATOR_CSS"];
   it("jede steht wortgleich in styles.css", () => {
-    expect(missingKitCss(vendorDir, readFileSync("styles.css", "utf8"))).toEqual([]);
+    expect(missingKitCss(vendorDir, readFileSync("styles.css", "utf8")).filter((n) => !NOT_SHOWN.includes(n))).toEqual([]);
   });
 });

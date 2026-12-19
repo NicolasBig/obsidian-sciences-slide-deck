@@ -12,7 +12,7 @@ Orientierung für KI-Agenten (Claude Code, Codex, …) und Mitwirkende an diesem
 
 **Projekt:** `slide-deck` (Plugin-id) — Obsidian-Plugin, das eine **Markdown-Notiz** in eine
 **Folienpräsentation** verwandelt und diese als PDF oder PNG-Bilderserie exportiert.
-Desktop und Mobile; die Folien entstehen lokal, nur das optionale Erzeugen eines Decks (Panel „Erzeugen“) spricht einen konfigurierbaren LLM-Endpunkt an. Autor: Johannes Kaindl.
+Desktop und Mobile; die Folien entstehen lokal. Der Fork „Sciences slide deck“ hat die KI-Funktionen (Erzeugen, Bildplätze, LLM-Verbindung) entfernt (siehe FORK.md). Autor: Johannes Kaindl.
 
 Das Warum und die Herkunft: `docs/internal/decisions.md`.
 
@@ -89,8 +89,7 @@ README-Bilder und GUI-Smoke: Aufnahme-Vertrag in `docs/images/README.md`, Checkl
 - Bevor du unter `src/vendor/` liest oder änderst, das Kit neu vendorst oder einen deck-core-Tag auflöst: `.claude/rules/deck-core.md`.
 - Bevor du Theme-Registry, Theme-CSS, Warnungen oder `sd-modifiers` anfasst (`src/theme-*.ts`, `src/vendor/deck-core/pure/presets/`, `docs/themes/`): `.claude/rules/themes.md`.
 - Bevor du den Export (`src/export.ts`), die Vorschau (`src/preview-view.ts`) oder `src/vendor/deck-core/dom/` änderst: `.claude/rules/export-und-iframe.md`.
-- Bevor du die LLM-Verbindung, das Erzeugen eines Decks oder die Einstellungen (`src/llm/`, `src/llm-client.ts`, `src/generate-deck*.ts`, `src/settings.ts`) änderst: `.claude/rules/llm-verbindung.md`.
-- Bevor du Bildplätze (`src/image/`, `runSlot()` in `src/main.ts`) änderst: `.claude/rules/bildplaetze.md`.
+- Bevor du die Einstellungen (`src/settings.ts`) änderst: `.claude/rules/llm-verbindung.md` (Einstellungs-Teil; die LLM-Teile sind seit dem Entfernen der KI historisch).
 - Bevor du den GUI-Smoke fährst oder änderst oder README-Bilder aufnimmst: `.claude/rules/gui-smoke.md`, `docs/SMOKE.md`, `docs/images/README.md`, `../.claude/rules/gui-smoke-treiber.md`, `../.claude/rules/obsidian-instanz.md`, `../.claude/rules/cdp-lock.md`, `../.claude/rules/staging-vaults.md`, `../.claude/rules/readme-shots.md`, Skill `readme-shots`.
 - Bevor du Lint-Konfiguration oder `eslint.config.mjs` änderst: `.claude/rules/lint-store.md`.
 - Vor Änderungen an Modulstruktur oder Dateinamen: `docs/internal/architecture.md`.

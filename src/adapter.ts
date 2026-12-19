@@ -78,7 +78,13 @@ export async function loadDeck(
   const molecules: LoadedDeck["molecules"] = [];
   const htmlFigures: TFile[] = [];
   for (const ref of refs) {
-    const dest = app.metadataCache.getFirstLinkpathDest(ref, file.path);
+    let dest = app.metadataCache.getFirstLinkpathDest(ref, file.path);
+    // chemrender-scenes: a 3D scene (glb, dae, wrl, obj, stl, ply, 3mf) exports through the self-contained
+    // HTML figure written next to it.
+    if (dest instanceof TFile && /^(glb|gltf|dae|wrl|vrml|obj|stl|ply|3mf)$/i.test(dest.extension)) {
+      const page = app.vault.getAbstractFileByPath(dest.path.slice(0, dest.path.length - dest.extension.length) + "html");
+      if (page instanceof TFile) dest = page;
+    }
     // Videos are never inlined as data URLs (a microscopy film can be hundreds of MB): the preview
     // and PDF point at the vault file, the HTML export at its copy in media/.
     if (dest instanceof TFile && isVideoPath(dest.path)) {
