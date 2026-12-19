@@ -77,6 +77,9 @@ Résoudre les conflits éventuels dans les fichiers listés plus haut, puis comp
 
 ## Retraits et ajouts (décembre 2026)
 
+- Citations (`src/citations.ts`, `tests/citations.test.ts`) : `[@clé]` ou `[@a; @b]` devient un numéro en exposant, et la référence, en style Nature, part dans le bandeau des références de la diapo (callout `> [!ref]` ajouté à la diapo). Numérotation propre à chaque diapo. Bibliothèque : fichier CSL-JSON (export Better BibTeX) donné par la propriété `bibliography:` de la note ou par le réglage *Bibliography*. Clé inconnue : laissée telle quelle, avec un avertissement.
+- Vue présentateur de l'export HTML (`presentationScript`) : la touche S ouvre une seconde fenêtre (diapo en cours, suivante, chronomètre, heure, notes) ; les deux fenêtres se suivent par `postMessage`. Les notes sont dans la page exportée (`#sdx-notes`).
+- Support PDF avec notes (commande *Export handout with speaker notes to PDF*, `handoutPages`, `handoutCss`) : une page A4 par diapo, la diapo réduite en haut, ses notes dessous ; fichier `<note> (notes).pdf`.
 - Titres en haut de diapo : `#` surtitre, `##` titre, `###` sous-titre ; sans `##`, le `#` est le titre (`directives.ts`, `readSlideHeader`).
 
 - Les fonctions d'IA sont retirées : panneau « Erzeugen » (génération d'un deck par un modèle de langue), connexion au modèle et ses réglages, bouches d'image (`slide-image`). Un ancien `data.json` est nettoyé au premier chargement (`loadSettings`, `hadAiKeys`). Le code gevendoré (`src/vendor/**`) n'a pas été touché ; ce qui n'est plus appelé sort du bundle.

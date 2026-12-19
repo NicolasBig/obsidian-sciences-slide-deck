@@ -1,0 +1,139 @@
+// Sciences slide deck: citations. `[@key]` (also `[@a; @b]`, pandoc syntax) becomes a superscript number,
+// and the slide gets a `> [!ref]` callout listing those references in Nature style, which the renderer
+// moves to the references band. Numbers restart on each slide. The library is a CSL-JSON file (Zotero
+// with Better BibTeX: "Better CSL JSON" export, kept up to date) named by the note's `bibliography:`
+// property or the plugin setting.
+import type { App, TFile } from "obsidian";
+import type { SlideDeck } from "./vendor/deck-core/pure/slide-model";
+import { nextFence } from "./vendor/deck-core/pure/fence";
+
+export interface CslItem {
+  id?: string; "citation-key"?: string; type?: string;
+  author?: { family?: string; given?: string; literal?: string }[];
+  title?: string; "container-title"?: string; "container-title-short"?: string; publisher?: string;
+  volume?: string | number; page?: string; issued?: { "date-parts"?: (number | string)[][]; literal?: string };
+}
+
+const mdEsc = (s: string) => s.replace(/([\\`*_[\]<>#|~])/g, "\\$1");
+const initials = (given: string) =>
+  given.split(/\s+/).filter(Boolean).map((w) => w.split("-").map((p) => (p[0] ?? "") + ".").join("-")).join(" ");
+const person = (a: NonNullable<CslItem["author"]>[number]) =>
+  a.literal ?? (a.family ? (a.given ? `${a.family}, ${initials(a.given)}` : a.family) : "");
+
+/** CSL rich text (Zotero titles): <i> and <b> become Markdown, <sup> and <sub> stay, other tags go. */
+function richText(s: string): string {
+  const keep: string[] = [];
+  const tight = s.replace(/<(i|b|sup|sub)>\s+/gi, "<$1>").replace(/\s+<\/(i|b|sup|sub)>/gi, "</$1>");
+  const marked = tight.replace(/<(\/?)([a-z]+)\b[^>]*>/gi, (_t, close: string, tag: string) => {
+    const k = tag.toLowerCase();
+    const out = k === "i" ? "*" : k === "b" ? "**" : k === "sup" || k === "sub" ? `<${close}${k}>` : "";
+    keep.push(out);
+    return `\uE000${keep.length - 1}\uE000`;
+  });
+  return mdEsc(marked).replace(/\uE000(\d+)\uE000/g, (_m, i: string) => keep[Number(i)]);
+}
+
+/** One reference in Nature style: `Abad, M. et al. Title. *J. Biol. Chem.* **282**, 31060–31067 (2007).`
+ *  Up to five authors are listed, the last after `&`; more than five give the first one and `et al.` */
+export function natureRef(it: CslItem): string {
+  const names = (it.author ?? []).map(person).filter(Boolean).map(mdEsc);
+  const authors = names.length === 0 ? "" : names.length > 5 ? `${names[0]} et al.`
+    : names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
+  const title = it.title ? richText(it.title.trim().replace(/\.$/, "")) + "." : "";
+  const journal = it["container-title-short"] || it["container-title"] || it.publisher || "";
+  const year = it.issued?.["date-parts"]?.[0]?.[0] ?? it.issued?.literal ?? "";
+  let where = journal ? `*${mdEsc(journal)}*` : "";
+  if (it.volume) where += ` **${mdEsc(String(it.volume))}**`;
+  // page ranges with an en dash; Zotero sometimes stores them as "820 821"
+  if (it.page) where += `${where ? "," : ""} ${it.page.trim().replace(/\s*[-–]+\s*/g, "–").replace(/^(\S+)\s+(\S+)$/, "$1–$2")}`;
+  const tail = `${where.trim()}${year ? ` (${year})` : ""}`.trim();
+  const out = [authors && (authors.endsWith(".") ? authors : authors + "."), title, tail].filter(Boolean).join(" ");
+  return out.endsWith(".") ? out : out + ".";
+}
+
+const CITE_RE = /[ \t]*\[(\s*-?@[^[\]]*)\]/g; // the space before a citation goes: the number sits on the word
+/** Keys of `[@a; @b, p. 3]`, or null when the brackets are not a citation. */
+function citeKeys(inner: string): string[] | null {
+  const keys: string[] = [];
+  for (const part of inner.split(";")) {
+    const m = /^\s*-?@([^\s,;]+)/.exec(part);
+    if (!m) return null;
+    keys.push(m[1]);
+  }
+  return keys;
+}
+
+/** Does the deck cite anything? (Cheap check before reading the library.) */
+export function hasCitations(deck: SlideDeck): boolean {
+  return deck.slides.some((s) => { CITE_RE.lastIndex = 0; return CITE_RE.test(s.markdown); });
+}
+
+/** Replace the citations of every slide (outside code) and add their references callout. Unknown keys
+ *  stay as written and give a `missing-embed` warning on their slide. */
+export function citeDeck(deck: SlideDeck, lookup: (key: string) => CslItem | undefined, noLibrary = false): void {
+  for (const s of deck.slides) {
+    const order: string[] = [];
+    const unknown = new Set<string>();
+    const sub = (text: string): string => {
+      let fence = "";
+      return text.split("\n").map((line) => {
+        const was = fence;
+        fence = nextFence(line, fence);
+        if (was || fence) return line;
+        // inline code spans keep their text
+        return line.split(/(`+[^`]*`+)/).map((seg, i) => i % 2 ? seg : seg.replace(CITE_RE, (all, inner: string) => {
+          const keys = citeKeys(inner);
+          if (!keys) return all;
+          const missing = keys.filter((k) => !lookup(k));
+          if (missing.length) { missing.forEach((k) => unknown.add(k)); return all; }
+          for (const k of keys) if (!order.includes(k)) order.push(k);
+          return `<sup>${keys.map((k) => order.indexOf(k) + 1).join(",")}</sup>`;
+        })).join("");
+      }).join("\n");
+    };
+    s.markdown = sub(s.markdown);
+    s.regions = s.regions.map(sub);
+    if (noLibrary && unknown.size) s.directiveWarnings.push({ kind: "missing-embed", message: "Citations without a bibliography: set a CSL-JSON file in the settings or with a `bibliography:` property." });
+    else for (const k of unknown) s.directiveWarnings.push({ kind: "missing-embed", message: `Citation not found in the bibliography: @${k}` });
+    if (order.length === 0) continue;
+    const callout = "\n\n> [!ref]\n" + order.map((k, i) => `> ${i + 1}\\. ${natureRef(lookup(k)!)}`).join("\n");
+    s.markdown += callout;
+    if (s.regions.length > 0) s.regions[0] += callout;
+  }
+}
+
+let settingPath = "";
+/** Set by the plugin at load and when the setting changes. */
+export function setBibliographyPath(path: string): void { settingPath = path.trim(); }
+
+const libraries = new Map<string, { mtime: number; items: Map<string, CslItem> }>();
+/** Read (and cache by modification time) a CSL-JSON file of the vault; null if missing or unreadable. */
+async function library(app: App, path: string): Promise<Map<string, CslItem> | null> {
+  const stat = await app.vault.adapter.stat(path).catch(() => null);
+  if (!stat) return null;
+  const hit = libraries.get(path);
+  if (hit && hit.mtime === stat.mtime) return hit.items;
+  try {
+    const raw = JSON.parse(await app.vault.adapter.read(path)) as unknown;
+    const list = Array.isArray(raw) ? raw as CslItem[] : [];
+    const items = new Map<string, CslItem>();
+    for (const it of list) { const k = it["citation-key"] ?? it.id; if (k) items.set(k, it); }
+    libraries.set(path, { mtime: stat.mtime, items });
+    return items;
+  } catch { return null; }
+}
+
+/** Resolve the citations of a loaded deck: the note's `bibliography:` property first, then the setting.
+ *  A path is vault-relative; a note's property may also be relative to the note (`./refs.json`). */
+export async function applyCitations(app: App, file: TFile, deck: SlideDeck): Promise<void> {
+  if (!hasCitations(deck)) return;
+  const fm = app.metadataCache.getFileCache(file)?.frontmatter?.bibliography as unknown;
+  let path = (typeof fm === "string" ? fm : Array.isArray(fm) && typeof fm[0] === "string" ? fm[0] : "").trim() || settingPath;
+  if (path.startsWith("./") || path.startsWith("../")) {
+    const parts = (file.parent?.path && file.parent.path !== "/" ? file.parent.path.split("/") : []);
+    for (const p of path.split("/")) { if (p === "..") parts.pop(); else if (p !== ".") parts.push(p); }
+    path = parts.join("/");
+  }
+  const items = path ? await library(app, path) : null;
+  citeDeck(deck, (k) => items?.get(k), !items);
+}

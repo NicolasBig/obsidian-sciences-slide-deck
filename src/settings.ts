@@ -1,6 +1,7 @@
 import { App, Notice, PluginSettingTab, Setting, type SettingDefinitionItem } from "obsidian";
 import type SlideDeckPlugin from "./main";
 import { t } from "./i18n";
+import { setBibliographyPath } from "./citations";
 import { revealFolder, writeThemeCss } from "./theme-source";
 import { THEME_ALIASES } from "./vendor/deck-core/pure/presets";
 import { githubHelpUrls, helpSettingDefinition } from "./vendor/kit-obsidian/help-setting";
@@ -16,10 +17,13 @@ export interface SlideDeckSettings {
   exportFolder: string;
   themesFolder: string;
   hideThemesFolder: boolean;
+  /** Sciences slide deck: CSL-JSON file (Zotero, Better BibTeX export) for `[@key]` citations. */
+  bibliography: string;
 }
 export const DEFAULT_SETTINGS: SlideDeckSettings = {
   defaultTheme: "kami", minFontPx: 24, imageScale: 2, customCss: "",
   exportFolder: "Slide-Deck-Export", themesFolder: "Slide-Deck-Themes", hideThemesFolder: true,
+  bibliography: "",
 };
 
 /** Keys of the removed AI features (deck generation, image slots): dropped from an old data.json. */
@@ -96,6 +100,8 @@ export class SlideDeckSettingTab extends PluginSettingTab {
             render: (setting) => this.renderExportTheme(setting) },
           { name: t("settings.hideFolder.name"), desc: t("settings.hideFolder.desc"),
             control: { type: "toggle", key: "hideThemesFolder" } },
+          { name: t("settings.bibliography.name"), desc: t("settings.bibliography.desc"),
+            control: { type: "text", key: "bibliography", placeholder: "Literature/zotero/library.json" } },
           { name: t("settings.customCss.name"), desc: t("settings.customCss.desc"),
             control: { type: "textarea", key: "customCss" } },
         ],
@@ -142,6 +148,7 @@ export class SlideDeckSettingTab extends PluginSettingTab {
       case "themesFolder": return s.themesFolder;
       case "hideThemesFolder": return s.hideThemesFolder;
       case "customCss": return s.customCss;
+      case "bibliography": return s.bibliography;
       default: return undefined;
     }
   }
@@ -155,6 +162,7 @@ export class SlideDeckSettingTab extends PluginSettingTab {
       case "imageScale": { const n = Number(value); if (Number.isFinite(n) && n > 0) s.imageScale = n; break; }
       case "exportFolder": s.exportFolder = String(value).trim() || DEFAULT_SETTINGS.exportFolder; break;
       case "customCss": s.customCss = String(value); break;
+      case "bibliography": s.bibliography = String(value).trim(); setBibliographyPath(s.bibliography); break;
       case "themesFolder":
         s.themesFolder = String(value).trim() || DEFAULT_SETTINGS.themesFolder;
         await this.plugin.saveSettings();

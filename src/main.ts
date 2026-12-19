@@ -2,6 +2,7 @@ import { Plugin, getLanguage, TFile, TAbstractFile, MarkdownView } from "obsidia
 import { galleryText, openSlideGallery } from "./slide-gallery";
 import { exportPdf, exportImages, exportHtml, exportPptx } from "./export";
 import { setMoleculeLibrary } from "./molecule";
+import { setBibliographyPath } from "./citations";
 import { SlideDeckHubView, VIEW_TYPE_HUB } from "./hub-view";
 import { t, pickLang, setLang } from "./i18n";
 import { SlideDeckSettings, SlideDeckSettingTab, migrateLegacyThemeKeys, loadSettings } from "./settings";
@@ -21,6 +22,7 @@ export default class SlideDeckPlugin extends Plugin {
     try { setMoleculeLibrary(await this.app.vault.adapter.read(`${this.manifest.dir ?? ""}/3Dmol-min.js`)); } catch { setMoleculeLibrary(null); }
     const loaded = loadSettings(await this.loadData());
     this.settings = migrateLegacyThemeKeys(loaded.settings);
+    setBibliographyPath(this.settings.bibliography);
     // An old data.json still carried the settings of the removed AI features: save once so they are gone.
     if (loaded.hadAiKeys) await this.saveSettings();
 
@@ -39,6 +41,10 @@ export default class SlideDeckPlugin extends Plugin {
     this.addCommand({
       id: "export-pdf", name: t("cmd.exportPdf"),
       callback: () => void this.exportPdf(),
+    });
+    this.addCommand({
+      id: "export-handout", name: t("cmd.exportHandout"),
+      callback: () => void exportPdf(this.app, activeDocument, activeWindow, this.app.workspace.getActiveFile(), this.themeStore.getMap(), { theme: this.settings.defaultTheme, minFontPx: this.settings.minFontPx }, this.settings.customCss, undefined, this.settings.exportFolder, undefined, undefined, true),
     });
     this.addCommand({
       id: "export-images", name: t("cmd.exportImages"),

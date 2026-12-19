@@ -4,6 +4,7 @@ import { resolveTheme, type ThemeRegistry } from "./vendor/deck-core/pure/preset
 import { binaryToDataUrl, mimeForExtension } from "./vendor/kit/data-url";
 import { isHtmlFigurePath, isVideoPath, moleculeFormat, moleculeOptions } from "./vendor/deck-core/pure/render/md2html";
 import { moleculePlaceholder, moleculeSnapshot } from "./molecule";
+import { applyCitations } from "./citations";
 
 /** The modifier names a theme declares for itself (`/* sd-modifiers: … *\/`), for handing to
  *  `parseDeck` as `knownModifiers`. Without them a theme with its own variants reports one
@@ -67,6 +68,7 @@ export async function loadDeck(
     ?? defaults?.theme;
   const knownModifiers = opts?.registry ? knownModifiersFor(opts.registry, themeKey) : undefined;
   const deck = parseDeck(source, defaults, knownModifiers ? { knownModifiers } : undefined);
+  await applyCitations(app, file, deck); // Sciences slide deck: [@key] from the Zotero CSL-JSON export
   // Embeds vorab zu Data-URLs (synchroner resolveEmbed-Vertrag fürs Core)
   const cache = new Map<string, string>();
   const refs = new Set<string>();

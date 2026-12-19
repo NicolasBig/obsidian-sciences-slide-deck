@@ -14,10 +14,12 @@ The documentation of the original plugin is kept in [docs/upstream](docs/upstrea
 - **Preview** — the slides are numbered tiles in a grid; clicking a tile moves the cursor to that slide in the note, and the refresh button keeps the scroll position.
 - **Speaker notes** — everything after a `<!-- notes -->` line, up to the end of the slide, is a speaker note. It shows under the tile in the preview and goes to the notes pane in PowerPoint.
 - **References and captions** — a `> [!ref]` callout becomes a references band at the bottom of the slide; a `> [!caption]` callout becomes the caption of a figure.
+- **Citations from Zotero** — `[@citekey]` or `[@a; @b]` becomes a superscript number, and the reference, in Nature style, goes to the references band of that slide. Numbers restart on each slide. The library is a CSL-JSON file exported by Better BibTeX ("Better CSL JSON", kept updated), set in the plugin settings or with a `bibliography:` property in the note.
 - **Videos** — `![[film.mp4|autoplay loop]]` (mp4, webm, mov, m4v, ogv), also as a full-half background.
 - **3D molecules** — `![[4TZ4.pdb|stick spin]]` (pdb, cif, mol2, sdf, xyz…), drawn by 3Dmol.js: a picture in Obsidian, PDF and PNG, an interactive viewer in the HTML export.
 - **Interactive figures** — `![[figure.html]]` from R htmlwidgets or Python plotly: the image of the same name in Obsidian, the live figure in the HTML export.
-- **HTML export** — one page with every slide, the videos copied next to it, keyboard navigation and full screen. Only the page's own scripts run: a script written in the note is blocked.
+- **HTML export** — one page with every slide, the videos copied next to it, keyboard navigation and full screen. **S** opens the presenter view in a second window: the current and next slides, a timer, the clock and the speaker notes; both windows follow each other. The speaker notes are inside the exported page. Only the page's own scripts run: a script written in the note is blocked.
+- **Handout** — the command **Export handout with speaker notes to PDF** writes one A4 page per slide, the slide on top and its notes under it.
 - **PowerPoint export** — with a PowerPoint version of the theme in the themes folder (`<theme>.potx` or `<theme>.pptx`), slides are written as editable text in the template's layouts; slides PowerPoint cannot hold as text (code, math, tables, special layouts) stay pictures. Without a template, every slide is a picture. `tools/make-upc-pptx.cjs` builds such templates for two Université Paris Cité themes from their CSS.
 - **Sharper slides** — text and boxes land on whole pixels, overfull slides shrink in 5 % steps, and the HTML export scales without blurring.
 

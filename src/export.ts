@@ -53,13 +53,13 @@ export function mobileDeckHtml(opts: { css: string; bodyHtml: string; extraCss?:
 /** Mobile PDF path (letterhead pattern): window.print() is a no-op in the Obsidian
  *  mobile WebView, so write the self-contained deck HTML into the vault and hand it
  *  to the OS via openWithDefaultApp — the user prints/shares it to PDF from there. */
-async function exportDeckHtmlAndOpen(app: App, file: TFile | null, slidesHtml: string[], css: string, geo: { width: number; height: number }, exportFolder: string): Promise<void> {
+async function exportDeckHtmlAndOpen(app: App, file: TFile | null, slidesHtml: string[], css: string, geo: { width: number; height: number }, exportFolder: string, pageCss = PRINT_CSS(geo.width, geo.height), suffix = ""): Promise<void> {
   const adapter = app.vault.adapter;
   const base = file?.basename ?? "deck";
   const root = exportFolder.replace(/\/+$/, "") || "Slide-Deck-Export";
   await ensureDir(adapter, root);
-  const path = `${root}/${base}.html`;
-  await adapter.write(path, mobileDeckHtml({ css, bodyHtml: slidesHtml.join(""), extraCss: PRINT_CSS(geo.width, geo.height) }));
+  const path = `${root}/${base}${suffix}.html`;
+  await adapter.write(path, mobileDeckHtml({ css, bodyHtml: slidesHtml.join(""), extraCss: pageCss }));
   const open = (app as unknown as { openWithDefaultApp?: (p: string) => Promise<void> }).openWithDefaultApp;
   if (typeof open === "function") { try { await open.call(app, path); } catch { /* fall through to the path notice */ } }
   new Notice(t("notice.pdfOpened", path));
@@ -67,8 +67,8 @@ async function exportDeckHtmlAndOpen(app: App, file: TFile | null, slidesHtml: s
 
 /** Rueckfall des Desktop-Exports: den isolierten iframe ueber den Druckdialog des Systems drucken.
  *  `allow-modals` braucht `contentWindow.print()` an einem Rahmen mit `sandbox`. */
-async function printViaIframe(doc: Document, win: Window, slidesHtml: string[], css: string, geo: { width: number; height: number }): Promise<void> {
-  const host = await createIsolatedDeckIframe(doc, { css, extraCss: PRINT_CSS(geo.width, geo.height), bodyHtml: slidesHtml.join(""), width: geo.width, sandbox: "allow-same-origin allow-modals" });
+async function printViaIframe(doc: Document, win: Window, slidesHtml: string[], css: string, geo: { width: number; height: number }, pageCss = PRINT_CSS(geo.width, geo.height)): Promise<void> {
+  const host = await createIsolatedDeckIframe(doc, { css, extraCss: pageCss, bodyHtml: slidesHtml.join(""), width: geo.width, sandbox: "allow-same-origin allow-modals" });
   const frameWin = host.iframe.contentWindow;
   let done = false;
   let safetyTimer: ReturnType<typeof win.setTimeout> | undefined;
@@ -86,33 +86,38 @@ async function printViaIframe(doc: Document, win: Window, slidesHtml: string[], 
 }
 
 /** Legt `<Exportordner>/<Notizname>.<ext>` an (Ordner bei Bedarf) und liefert den Pfad. */
-async function writeExportFile(app: App, file: TFile | null, exportFolder: string, ext: "pdf", bytes: Uint8Array): Promise<string> {
+async function writeExportFile(app: App, file: TFile | null, exportFolder: string, ext: "pdf", bytes: Uint8Array, suffix = ""): Promise<string> {
   const adapter = app.vault.adapter;
   const root = exportFolder.replace(/\/+$/, "") || "Slide-Deck-Export";
   await ensureDir(adapter, root);
-  const path = `${root}/${file?.basename ?? "deck"}.${ext}`;
+  const path = `${root}/${file?.basename ?? "deck"}${suffix}.${ext}`;
   await adapter.writeBinary(path, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
   return path;
 }
 
 /** `mobile` waehlt zwischen den Zweigen (lose HTML-Datei oder Desktop-Druck: Kit-Druckmodul, sonst Druck des iframe); `printer` ersetzt das Kit-Modul in Tests und im GUI-Smoke; der
  *  Vorgabewert ist die Plattform, nur der GUI-Smoke (PD1) gibt ihn vor, weil `emulateMobile` `Platform.isDesktopApp` nicht aendert. */
-export async function exportPdf(app: App, doc: Document, win: Window, file: TFile | null, registry: ThemeRegistry, defaults?: Partial<DeckDirectives>, customCss = "", themeOverride?: string, exportFolder = "Slide-Deck-Export", mobile = !Platform.isDesktopApp, printer: typeof printHtmlToPdf = printHtmlToPdf): Promise<void> {
+export async function exportPdf(app: App, doc: Document, win: Window, file: TFile | null, registry: ThemeRegistry, defaults?: Partial<DeckDirectives>, customCss = "", themeOverride?: string, exportFolder = "Slide-Deck-Export", mobile = !Platform.isDesktopApp, printer: typeof printHtmlToPdf = printHtmlToPdf, handout = false): Promise<void> {
  try {
   const loaded = await loadDeck(app, file, defaults, { registry, themeKey: themeOverride });
   if (!loaded || loaded.deck.slides.length === 0) { new Notice(t("notice.noActiveNote")); return; }
   const deck = withTheme(loaded.deck, themeOverride);
   const geo = geometryFor(deck.directives.aspect);
   new Notice(t("notice.exporting"));
-  const { slidesHtml, css } = await buildIsolatedDeck(doc, deck, loaded.resolveEmbed, registry, withHostFonts(doc, customCss));
-  if (mobile) { await exportDeckHtmlAndOpen(app, file, slidesHtml, css, geo, exportFolder); return; }
+  const built = await buildIsolatedDeck(doc, deck, loaded.resolveEmbed, registry, withHostFonts(doc, customCss));
+  const { css } = built;
+  // Handout: one A4 page per slide, the slide on top and its speaker notes under it.
+  const slidesHtml = handout ? handoutPages(built.slidesHtml, deck.slides.map((s) => s.speakerNotes ?? "")) : built.slidesHtml;
+  const pageCss = handout ? handoutCss(geo.width, geo.height) : PRINT_CSS(geo.width, geo.height);
+  const suffix = handout ? " (notes)" : "";
+  if (mobile) { await exportDeckHtmlAndOpen(app, file, slidesHtml, css, geo, exportFolder, pageCss, suffix); return; }
   // Desktop: das Kit-Druckmodul schreibt das PDF ohne Dialog in den Exportordner. `@page { size: <Canvas>px }` aus PRINT_CSS bestimmt die
   // Seite (das Modul druckt mit `preferCSSPageSize`), die Policy-Datei ist dieselbe wie im mobilen Weg. Scheitert der Druck, bleibt der alte Weg.
   if (isDesktopPrintAvailable()) {
     try {
-      const html = mobileDeckHtml({ css, bodyHtml: slidesHtml.join(""), extraCss: PRINT_CSS(geo.width, geo.height) });
+      const html = mobileDeckHtml({ css, bodyHtml: slidesHtml.join(""), extraCss: pageCss });
       const bytes = await printer(doc, html, { pageSize: "A4", printBackground: true });
-      const path = await writeExportFile(app, file, exportFolder, "pdf", bytes);
+      const path = await writeExportFile(app, file, exportFolder, "pdf", bytes, suffix);
       new Notice(t("notice.pdfSaved", path));
       return;
     } catch (e) {
@@ -120,8 +125,31 @@ export async function exportPdf(app: App, doc: Document, win: Window, file: TFil
       new Notice(t("notice.printModuleFailed", e.kind));
     }
   }
-  await printViaIframe(doc, win, slidesHtml, css, geo);
+  await printViaIframe(doc, win, slidesHtml, css, geo, pageCss);
  } catch (e) { new Notice(t("notice.exportFailed", String(e))); }
+}
+
+/** Handout page width in CSS px: A4 (210 mm) less two 15 mm margins, at 96 px per inch. */
+const HANDOUT_W = Math.floor((180 / 25.4) * 96);
+/** A4 portrait pages; the slide keeps its own layout and is only scaled down (transform, not zoom, so its text
+ *  wraps exactly as on screen). */
+export function handoutCss(w: number, h: number): string {
+  const k = HANDOUT_W / w;
+  return (
+    `@page { size: A4 portrait; margin: 15mm; }\n` +
+    `html, body { margin: 0; padding: 0; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }\n` +
+    `.sdx-h { break-after: page; } .sdx-h:last-child { break-after: auto; }\n` +
+    `.sdx-h-slide { width: ${HANDOUT_W}px; height: ${Math.ceil(h * k)}px; overflow: hidden; outline: 1px solid #ccc; }\n` +
+    `.sdx-h-slide > .sd-slide { transform: scale(${k}); transform-origin: 0 0; }\n` +
+    `.sdx-h-n { font: 10pt/1.2 system-ui, sans-serif; color: #888; margin: 8px 0 4px; }\n` +
+    `.sdx-h-notes { font: 12pt/1.45 system-ui, sans-serif; color: #111; white-space: pre-wrap; }`
+  );
+}
+export function handoutPages(slidesHtml: string[], notes: string[]): string[] {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return slidesHtml.map((html, i) =>
+    `<section class="sdx-h"><div class="sdx-h-slide">${html}</div><div class="sdx-h-n">${i + 1} / ${slidesHtml.length}</div>` +
+    `<div class="sdx-h-notes">${esc(notes[i] ?? "")}</div></section>`);
 }
 
 /** Render every slide of the note to PNG bytes (shared by the image and PPTX exports). */
@@ -281,24 +309,50 @@ export function presentationCss(w: number, h: number): string {
     `.sdx-stage > .sd-slide{position:absolute !important;top:0;left:0;margin:0;}\n` +
     `.sdx-stage > .sd-slide:not(.sdx-on){display:none !important;}\n` +
     `:is(.sdx-mol-cover,.sd-slide:has(video.sd-cover-media)) :is(.sd-content,.sd-region){pointer-events:none;}:is(.sdx-mol-cover,.sd-slide:has(video.sd-cover-media)) .sd-region > *{pointer-events:auto;}\n` +
+    // Presenter view (\`S\`): current slide, next slide, clock and speaker notes, in a second window.
+    `body.sdx-pres{display:grid;grid-template-columns:3fr 2fr;grid-template-rows:3fr 2fr;gap:14px;padding:14px;box-sizing:border-box;place-items:stretch;color:#ddd;font:22px/1.4 system-ui,sans-serif;}\n` +
+    `.sdx-cur,.sdx-next{overflow:hidden;min-width:0;min-height:0;display:grid;place-items:center;}\n` +
+    `.sdx-side{display:grid;grid-template-rows:1fr auto;gap:10px;min-width:0;min-height:0;}\n` +
+    `.sdx-timer{font-size:44px;font-variant-numeric:tabular-nums;text-align:center;cursor:pointer;user-select:none;}\n` +
+    `.sdx-timer small{display:block;font-size:18px;opacity:.6;}\n` +
+    `.sdx-notes{grid-column:1/3;overflow:auto;white-space:pre-wrap;background:#1d1d1d;padding:12px 18px;border-radius:6px;}\n` +
     `@media print{html,body{overflow:visible;height:auto;background:#fff;display:block;}.sdx-stage{position:static;zoom:1 !important;width:auto;height:auto;}` +
     `.sdx-stage > .sd-slide{position:relative !important;display:block !important;break-after:page;}}`
   );
 }
 
-/** Keyboard navigation: → ↓ Space PageDown N next · ← ↑ PageUp P previous · Home/End · F full screen.
+/** Keyboard navigation: → ↓ Space PageDown N next · ← ↑ PageUp P previous · Home/End · F full screen · S presenter view
+ *  (a second window with the next slide, a timer and the speaker notes, kept in step both ways by postMessage).
  *  The slide number is kept in the address (#3), so a reload stays on the same slide. Videos of the
  *  slide that is left are paused; videos marked `autoplay` start when their slide is shown. */
 export function presentationScript(w: number, h: number): string {
   return `(function(){
 var st=document.querySelector('.sdx-stage'),S=Array.prototype.slice.call(st.children),i=0;
-function fit(){var k=Math.min(innerWidth/${w},innerHeight/${h});st.style.zoom=k;}
-function show(n){n=Math.max(0,Math.min(S.length-1,n));
+var nb=document.getElementById('sdx-notes'),N=nb?JSON.parse(nb.textContent):[];
+var pres=/^#presenter/.test(location.hash),peer=null,ns=null,nt=null,tm=null,t0=Date.now();
+function zoomTo(el,c){el.style.zoom=Math.min(c.clientWidth/${w},c.clientHeight/${h});}
+function fit(){if(pres){zoomTo(st,st.parentNode);zoomTo(ns,ns.parentNode);}else st.style.zoom=Math.min(innerWidth/${w},innerHeight/${h});}
+if(pres){
+ document.body.classList.add('sdx-pres');
+ document.querySelectorAll('video').forEach(function(v){v.muted=true;});
+ var mk=function(c){var d=document.createElement('div');d.className=c;return d;};
+ var cur=mk('sdx-cur'),side=mk('sdx-side'),nx=mk('sdx-next');ns=mk('sdx-stage');tm=mk('sdx-timer');nt=mk('sdx-notes');
+ st.parentNode.insertBefore(cur,st);cur.appendChild(st);nx.appendChild(ns);side.appendChild(nx);side.appendChild(tm);
+ document.body.insertBefore(side,cur.nextSibling);document.body.insertBefore(nt,side.nextSibling);
+ var two=function(n){return(n<10?'0':'')+n;};
+ var tick=function(){var s=Math.floor((Date.now()-t0)/1000),d=new Date();tm.innerHTML='';tm.appendChild(document.createTextNode(two(Math.floor(s/60))+':'+two(s%60)));
+  var sm=document.createElement('small');sm.textContent=two(d.getHours())+':'+two(d.getMinutes())+' \\u00b7 '+(i+1)+' / '+S.length;tm.appendChild(sm);};
+ tm.title='Click to restart the timer';tm.addEventListener('click',function(){t0=Date.now();tick();});setInterval(tick,1000);
+}
+function show(n,remote){n=Math.max(0,Math.min(S.length-1,n));
  S[i].querySelectorAll('video').forEach(function(v){v.pause();});
  S[i].classList.remove('sdx-on');i=n;S[i].classList.add('sdx-on');
- if(typeof sdxLive==='function')sdxLive(S[i]);
- S[i].querySelectorAll('video[data-autoplay]').forEach(function(v){v.muted=true;v.currentTime=0;var p=v.play();if(p&&p.catch)p.catch(function(){});});
- try{history.replaceState(null,'','#'+(i+1));}catch(e){}}
+ if(pres){ns.innerHTML='';if(S[i+1]){var c=S[i+1].cloneNode(true);c.classList.add('sdx-on');ns.appendChild(c);}nt.textContent=N[i]||'';fit();tick();}
+ else{if(typeof sdxLive==='function')sdxLive(S[i]);
+ S[i].querySelectorAll('video[data-autoplay]').forEach(function(v){v.muted=true;v.currentTime=0;var p=v.play();if(p&&p.catch)p.catch(function(){});});}
+ if(!remote){var to=pres?window.opener:peer;if(to&&!to.closed)try{to.postMessage({sdx:i},'*');}catch(e){}}
+ try{history.replaceState(null,'','#'+(pres?'presenter-':'')+(i+1));}catch(e){}}
+addEventListener('message',function(e){var d=e.data;if(d&&typeof d.sdx==='number'){if(!pres)peer=e.source;show(d.sdx,true);}});
 document.addEventListener('keydown',function(e){
  if(e.target&&e.target.tagName==='VIDEO'&&(e.key===' '||e.key==='ArrowLeft'||e.key==='ArrowRight'))return;
  var k=e.key;
@@ -307,9 +361,10 @@ document.addEventListener('keydown',function(e){
  else if(k==='Home'){show(0);e.preventDefault();}
  else if(k==='End'){show(S.length-1);e.preventDefault();}
  else if(k==='f'||k==='F'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen();}
+ else if((k==='s'||k==='S')&&!pres){peer=window.open(location.href.split('#')[0]+'#presenter-'+(i+1),'sdx-presenter','width=1200,height=760');}
 });
 addEventListener('resize',fit);fit();
-var start=parseInt((location.hash||'').slice(1),10);i=0;S[0].classList.add('sdx-on');show(isNaN(start)?0:start-1);
+var start=parseInt((location.hash||'').replace(/^#(presenter-)?/,''),10);i=0;S[0].classList.add('sdx-on');show(isNaN(start)?0:start-1);
 })();`;
 }
 
@@ -340,7 +395,7 @@ function sdxLive(slide){
 
 /** The standalone page: deck CSS + presentation CSS, all slides in one stage, the navigation script.
  *  With molecules, the 3Dmol.js library and the structures are inlined too (the page stays one folder, offline). */
-export function presentationHtml(opts: { css: string; slidesHtml: string[]; width: number; height: number; title: string; molecules?: { key: string; format: string; text: string }[]; moleculeLib?: string | null }): string {
+export function presentationHtml(opts: { css: string; slidesHtml: string[]; width: number; height: number; title: string; molecules?: { key: string; format: string; text: string }[]; moleculeLib?: string | null; notes?: string[] }): string {
   const mols = opts.molecules ?? [];
   const live = mols.length > 0 && !!opts.moleculeLib;
   const anyLive = live || opts.slidesHtml.some((h) => h.includes("data-html="));
@@ -355,6 +410,7 @@ export function presentationHtml(opts: { css: string; slidesHtml: string[]; widt
     `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(opts.title)}</title>` +
     `<style>${opts.css}\n${presentationCss(opts.width, opts.height)}</style></head>` +
     `<body><div class="sdx-stage">${opts.slidesHtml.join("")}</div>` +
+    (opts.notes?.some(Boolean) ? `<script type="application/json" id="sdx-notes">${JSON.stringify(opts.notes).replace(/</g, "\\u003c")}</script>` : "") +
     (live ? `<script type="application/json" id="sdx-mols">${scriptSafe(JSON.stringify(molData))}</script>${js}${scriptSafe(opts.moleculeLib ?? "")}</script>` : "") +
     (anyLive ? `${js}${liveRuntime()}</script>` : "") +
     `${js}${presentationScript(opts.width, opts.height)}</script></body></html>`
@@ -416,7 +472,7 @@ export async function exportHtml(app: App, doc: Document, file: TFile | null, re
     }
   }
   const path = `${folder}/index.html`;
-  await adapter.write(path, presentationHtml({ css, slidesHtml, width: geo.width, height: geo.height, title: base, molecules: loaded.molecules, moleculeLib: moleculeLibrary() }));
+  await adapter.write(path, presentationHtml({ css, slidesHtml, width: geo.width, height: geo.height, title: base, molecules: loaded.molecules, moleculeLib: moleculeLibrary(), notes: deck.slides.map((s) => s.speakerNotes ?? "") }));
   const open = (app as unknown as { openWithDefaultApp?: (p: string) => Promise<void> }).openWithDefaultApp;
   if (typeof open === "function") { try { await open.call(app, path); } catch { /* the notice still names the file */ } }
   new Notice(t("notice.htmlSaved", path));
