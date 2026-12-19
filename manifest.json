@@ -1,11 +1,11 @@
 {
   "id": "slide-deck-html",
-  "name": "Slide Deck HTML",
-  "version": "0.25.0",
+  "name": "Sciences slide deck",
+  "version": "0.26.0",
   "minAppVersion": "1.11.4",
-  "description": "Turn a Markdown note into a slide deck and export it to PDF or a PNG image series, with live readability checks, or to a standalone HTML presentation with video.",
-  "author": "Johannes Kaindl",
-  "authorUrl": "https://github.com/johannes-kaindl",
+  "description": "Turn a Markdown note into a slide deck for scientific talks, with live readability checks, and export it to PDF, PNG images, a standalone HTML presentation with videos and 3D molecules, or PowerPoint.",
+  "author": "Nicolas Bigot (fork) — d'après Johannes Kaindl",
+  "authorUrl": "https://github.com/NicolasBig",
   "fundingUrl": "",
   "isDesktopOnly": false
 }
