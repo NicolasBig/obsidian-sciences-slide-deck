@@ -14,7 +14,20 @@ describe("citations", () => {
   it("formats references in Nature style", () => {
     expect(natureRef(lib.abad2007)).toBe("Abad, M. et al. Ing1 mediates p53 accumulation. *J. Biol. Chem.* **282**, 31060–31067 (2007).");
     expect(natureRef(lib.two)).toBe("Watson, J. D. & Crick, F. Molecular structure of nucleic acids. *Nature* **171**, 737–738 (1953).");
+    expect(natureRef({ title: "T", "container-title": "EMBO Journal", journalAbbreviation: "EMBO J." })).toBe("T. *EMBO J.*.");
     expect(natureRef({ author: [{ family: "Füchtbauer", given: "Ernst-Martin" }], title: "T" })).toBe("Füchtbauer, E.-M. T.");
+  });
+
+  it("numbers Zite+ Zotero links like keys, one citation per run of links", () => {
+    const u1 = "zotero://select/library/items/AAAA1111", u2 = "zotero://select/groups/42/items/BBBB2222";
+    const zl: Record<string, CslItem> = { [u1]: lib.two, [u2]: lib.abad2007 };
+    const deck = parseDeck(`## A\nText [Watson, 1953](${u1}) [Abad, 2007](${u2}?annotation=CCCC3333) and [W](${u1}) with [@two].\n[Gone](zotero://select/library/items/DDDD4444)`);
+    citeDeck(deck, (k) => zl[k] ?? look(k));
+    const a = deck.slides[0];
+    expect(a.regions[0]).toContain("Text<sup>1,2</sup> and<sup>1</sup> with<sup>3</sup>.");
+    expect(a.regions[0]).toContain("> 2\\. Abad, M. et al.");
+    expect(a.regions[0]).toContain("[Gone](zotero://select/library/items/DDDD4444)");
+    expect(a.directiveWarnings.some((w) => w.message.includes("DDDD4444"))).toBe(true);
   });
 
   it("numbers citations per slide, outside code, and adds the references callout", () => {

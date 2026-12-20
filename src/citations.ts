@@ -1,4 +1,5 @@
-// Sciences slide deck: citations. `[@key]` (also `[@a; @b]`, pandoc syntax) becomes a superscript number,
+// Sciences slide deck: citations. `[@key]` (also `[@a; @b]`, pandoc syntax), and the Zotero links of the
+// Zite+ plugin, become a superscript number,
 // and the slide gets a `> [!ref]` callout listing those references in Nature style, which the renderer
 // moves to the references band. Numbers restart on each slide. The library is a CSL-JSON file (Zotero
 // with Better BibTeX: "Better CSL JSON" export, kept up to date) named by the note's `bibliography:`
@@ -11,6 +12,8 @@ export interface CslItem {
   id?: string; "citation-key"?: string; type?: string;
   author?: { family?: string; given?: string; literal?: string }[];
   title?: string; "container-title"?: string; "container-title-short"?: string; publisher?: string;
+  /** Zotero's own CSL-JSON (Zite+) names the short journal title so, not container-title-short. */
+  journalAbbreviation?: string;
   volume?: string | number; page?: string; issued?: { "date-parts"?: (number | string)[][]; literal?: string };
 }
 
@@ -40,7 +43,7 @@ export function natureRef(it: CslItem): string {
   const authors = names.length === 0 ? "" : names.length > 5 ? `${names[0]} et al.`
     : names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
   const title = it.title ? richText(it.title.trim().replace(/\.$/, "")) + "." : "";
-  const journal = it["container-title-short"] || it["container-title"] || it.publisher || "";
+  const journal = it["container-title-short"] || it.journalAbbreviation || it["container-title"] || it.publisher || "";
   const year = it.issued?.["date-parts"]?.[0]?.[0] ?? it.issued?.literal ?? "";
   let where = journal ? `*${mdEsc(journal)}*` : "";
   if (it.volume) where += ` **${mdEsc(String(it.volume))}**`;
@@ -52,6 +55,12 @@ export function natureRef(it: CslItem): string {
 }
 
 const CITE_RE = /[ \t]*\[(\s*-?@[^[\]]*)\]/g; // the space before a citation goes: the number sits on the word
+// Zite+ citations: Markdown links to a Zotero item; links separated only by spaces form one citation.
+// The key is the item's URI, without the highlight the link may point to.
+const ZITE_LINK = String.raw`\[(?:\\[^\n]|[^[\]\\\n])*\]\((zotero:\/\/select\/(?:library|groups\/\d+)\/items\/[A-Z0-9]{8})(?:\?annotation=[A-Z0-9]{8})?\)`;
+const ZITE_ONE = new RegExp(ZITE_LINK, "g");
+const ZITE_RE = new RegExp(`[ \\t]*${ZITE_LINK}(?:[ \\t]*${ZITE_LINK})*`, "g");
+const ziteKeys = (group: string) => [...group.matchAll(ZITE_ONE)].map((m) => m[1]);
 /** Keys of `[@a; @b, p. 3]`, or null when the brackets are not a citation. */
 function citeKeys(inner: string): string[] | null {
   const keys: string[] = [];
@@ -65,7 +74,14 @@ function citeKeys(inner: string): string[] | null {
 
 /** Does the deck cite anything? (Cheap check before reading the library.) */
 export function hasCitations(deck: SlideDeck): boolean {
-  return deck.slides.some((s) => { CITE_RE.lastIndex = 0; return CITE_RE.test(s.markdown); });
+  return deck.slides.some((s) => { CITE_RE.lastIndex = 0; ZITE_RE.lastIndex = 0; return CITE_RE.test(s.markdown) || ZITE_RE.test(s.markdown); });
+}
+
+/** The Zotero URIs the deck cites with Zite+ links. */
+export function ziteUris(deck: SlideDeck): string[] {
+  const out = new Set<string>();
+  for (const s of deck.slides) for (const text of [s.markdown, ...s.regions]) for (const m of text.matchAll(ZITE_ONE)) out.add(m[1]);
+  return [...out];
 }
 
 /** Replace the citations of every slide (outside code) and add their references callout. Unknown keys
@@ -81,20 +97,25 @@ export function citeDeck(deck: SlideDeck, lookup: (key: string) => CslItem | und
         fence = nextFence(line, fence);
         if (was || fence) return line;
         // inline code spans keep their text
-        return line.split(/(`+[^`]*`+)/).map((seg, i) => i % 2 ? seg : seg.replace(CITE_RE, (all, inner: string) => {
-          const keys = citeKeys(inner);
+        const cite = (all: string, keys: string[] | null): string => {
           if (!keys) return all;
           const missing = keys.filter((k) => !lookup(k));
           if (missing.length) { missing.forEach((k) => unknown.add(k)); return all; }
           for (const k of keys) if (!order.includes(k)) order.push(k);
           return `<sup>${keys.map((k) => order.indexOf(k) + 1).join(",")}</sup>`;
-        })).join("");
+        };
+        return line.split(/(`+[^`]*`+)/).map((seg, i) => i % 2 ? seg : seg
+          .replace(ZITE_RE, (all) => cite(all, ziteKeys(all)))
+          .replace(CITE_RE, (all, inner: string) => cite(all, citeKeys(inner)))).join("");
       }).join("\n");
     };
     s.markdown = sub(s.markdown);
     s.regions = s.regions.map(sub);
-    if (noLibrary && unknown.size) s.directiveWarnings.push({ kind: "missing-embed", message: "Citations without a bibliography: set a CSL-JSON file in the settings or with a `bibliography:` property." });
-    else for (const k of unknown) s.directiveWarnings.push({ kind: "missing-embed", message: `Citation not found in the bibliography: @${k}` });
+    const zotero = [...unknown].filter((k) => k.startsWith("zotero:"));
+    const keyed = [...unknown].filter((k) => !k.startsWith("zotero:"));
+    for (const k of zotero) s.directiveWarnings.push({ kind: "missing-embed", message: `Citation not found in Zotero (Zite+ off, or Zotero unreachable): ${k}` });
+    if (noLibrary && keyed.length) s.directiveWarnings.push({ kind: "missing-embed", message: "Citations without a bibliography: set a CSL-JSON file in the settings or with a `bibliography:` property." });
+    else for (const k of keyed) s.directiveWarnings.push({ kind: "missing-embed", message: `Citation not found in the bibliography: @${k}` });
     if (order.length === 0) continue;
     const callout = "\n\n> [!ref]\n" + order.map((k, i) => `> ${i + 1}\\. ${natureRef(lookup(k)!)}`).join("\n");
     s.markdown += callout;
@@ -164,5 +185,10 @@ export async function applyCitations(app: App, file: TFile, deck: SlideDeck): Pr
     path = parts.join("/");
   }
   const items = path ? await library(app, path) : null;
-  citeDeck(deck, (k) => items?.get(k), !items);
+  // Zite+ links: their references come from Zotero, through the plugin.
+  const uris = ziteUris(deck);
+  const zite = (app as unknown as { plugins?: { plugins?: Record<string, { api?: { csl?: (u: string[]) => Promise<Map<string, unknown>> } }> } })
+    .plugins?.plugins?.["zite-plus"]?.api;
+  const fromZotero = uris.length && zite?.csl ? await zite.csl(uris).catch(() => new Map<string, unknown>()) : new Map<string, unknown>();
+  citeDeck(deck, (k) => (fromZotero.get(k) as CslItem | undefined) ?? items?.get(k), !items);
 }
